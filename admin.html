@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>后台管理中心 - 肥波的淤青</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        .navbar { background: linear-gradient(135deg, #4f46e5 0%, #3730a3 100%); padding: 15px 30px; }
+        .stat-card { border: none; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.05); transition: transform 0.2s; }
+        .stat-card:hover { transform: translateY(-5px); }
+        .stat-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+        .table-card { border: none; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.05); overflow: hidden; }
+        .table th { border-top: none; background-color: #f1f5f9; color: #475569; font-weight: 600; }
+        .table td { vertical-align: middle; }
+        .form-check-input { cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-dark mb-4">
+    <div class="container-fluid">
+        <span class="navbar-brand mb-0 h1 fw-bold"><i class="bi bi-shield-lock-fill me-2"></i>肥波的淤青 - 管理中心</span>
+        <span class="text-white opacity-75">Localhost 专属访问</span>
+    </div>
+</nav>
+
+<div class="container">
+    <div class="row mb-4">
+        <div class="col-md-4">
+            <div class="card stat-card p-4">
+                <div class="d-flex align-items-center">
+                    <div class="stat-icon bg-primary bg-opacity-10 text-primary me-3"><i class="bi bi-people-fill"></i></div>
+                    <div>
+                        <h6 class="text-muted mb-1">已注册用户</h6>
+                        <h3 class="mb-0 fw-bold" id="stat-total-users">-</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card stat-card p-4">
+                <div class="d-flex align-items-center">
+                    <div class="stat-icon bg-success bg-opacity-10 text-success me-3"><i class="bi bi-circle-fill"></i></div>
+                    <div>
+                        <h6 class="text-muted mb-1">当前在线人数</h6>
+                        <h3 class="mb-0 fw-bold" id="stat-online-users">-</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card stat-card p-4">
+                <div class="d-flex align-items-center">
+                    <div class="stat-icon bg-warning bg-opacity-10 text-warning me-3"><i class="bi bi-stars"></i></div>
+                    <div>
+                        <h6 class="text-muted mb-1">总动态数量</h6>
+                        <h3 class="mb-0 fw-bold" id="stat-total-moments">-</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card table-card mb-5">
+        <div class="card-header bg-white p-4 border-bottom-0">
+            <div class="d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 fw-bold">用户权限批量管理</h5>
+                <div>
+                    <button class="btn btn-sm btn-outline-warning text-dark border-warning fw-bold" onclick="batchUpdate('set_vip')"><i class="bi bi-star-fill text-warning"></i> 设为 VIP</button>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="batchUpdate('cancel_vip')">取消 VIP</button>
+                    <button class="btn btn-sm btn-outline-danger ms-2 fw-bold" onclick="batchUpdate('set_admin')"><i class="bi bi-shield-lock-fill"></i> 设为管理员</button>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="batchUpdate('cancel_admin')">撤销管理员</button>
+                </div>
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-4" style="width: 50px;">
+                            <input class="form-check-input" type="checkbox" id="selectAll">
+                        </th>
+                        <th>ID</th>
+                        <th>账号 (Username)</th>
+                        <th>当前昵称</th>
+                        <th>状态</th>
+                        <th>身份级别</th>
+                    </tr>
+                </thead>
+                <tbody id="user-table-body">
+                    <tr><td colspan="6" class="text-center py-4 text-muted">加载中...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script>
+    function loadStats() {
+        $.get('/api/admin/stats', function(data) {
+            $("#stat-total-users").text(data.total_users);
+            $("#stat-online-users").text(data.online_count);
+            $("#stat-total-moments").text(data.total_moments);
+        });
+    }
+
+    function loadUsers() {
+        $.get('/api/admin/users', function(users) {
+            let html = '';
+            users.forEach(u => {
+                let onlineBadge = u.is_online ? '<span class="badge bg-success">在线</span>' : '<span class="badge bg-secondary">离线</span>';
+
+                // 组合身份徽章
+                let roleBadges = '';
+                if (u.is_admin) roleBadges += '<span class="badge bg-danger me-1">管理员</span>';
+                if (u.is_vip) roleBadges += '<span class="badge bg-warning text-dark border border-warning me-1"><i class="bi bi-star-fill"></i> VIP</span>';
+                if (!u.is_admin && !u.is_vip) roleBadges = '<span class="badge bg-light text-dark border">普通用户</span>';
+
+                html += `
+                <tr>
+                    <td class="ps-4">
+                        <input class="form-check-input user-checkbox" type="checkbox" value="${u.id}">
+                    </td>
+                    <td>#${u.id}</td>
+                    <td><span class="fw-medium">${u.username}</span></td>
+                    <td>${u.nickname || u.username}</td>
+                    <td>${onlineBadge}</td>
+                    <td>${roleBadges}</td>
+                </tr>`;
+            });
+            $("#user-table-body").html(html);
+        });
+    }
+
+    // 全选交互
+    $("#selectAll").change(function() {
+        $(".user-checkbox").prop('checked', $(this).prop('checked'));
+    });
+
+    // 批量处理交互
+    function batchUpdate(action) {
+        let selectedIds = [];
+        $(".user-checkbox:checked").each(function() {
+            selectedIds.push(parseInt($(this).val()));
+        });
+
+        if (selectedIds.length === 0) {
+            alert("请先在左侧勾选至少一个用户！");
+            return;
+        }
+
+        let actionNames = {
+            'set_vip': '设为 VIP 会员',
+            'cancel_vip': '取消 VIP 会员',
+            'set_admin': '设为 管理员',
+            'cancel_admin': '撤销 管理员'
+        };
+
+        if (confirm(`确定要将选中的 ${selectedIds.length} 个用户 ${actionNames[action]} 吗？`)) {
+            $.ajax({
+                url: '/api/admin/batch_update_roles',
+                type: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify({ user_ids: selectedIds, action: action }),
+                success: function(res) {
+                    if(res.ok) {
+                        $("#selectAll").prop('checked', false); // 清空全选
+                        loadUsers(); // 刷新表格
+                    } else {
+                        alert(res.error);
+                    }
+                }
+            });
+        }
+    }
+
+    $(function() {
+        loadStats();
+        loadUsers();
+        // 降低后台自动刷新频率，以免打断勾选操作
+        setInterval(() => {
+            loadStats();
+        }, 15000);
+    });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,1381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>肥波的淤青</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <script type="module" src="https://cdn.jsdelivr.net/npm/emoji-picker-element@1/index.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        :root { --primary: #6366f1; --primary-dark: #4f46e5; --bg: #f8fafc; --surface: #ffffff; --text: #1e293b; --text-muted: #64748b; --border: #e2e8f0; --diary-me: #6366f1; --diary-peer: #f97316; }
+        body.theme-female { --primary: #f472b6; --primary-dark: #db2777; --diary-me: #f472b6; }
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body { height: 100%; background: var(--bg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--text); overflow: hidden; }
+        .app-container { height: 100vh; max-width: 500px; margin: 0 auto; background: var(--surface); display: flex; flex-direction: column; position: relative; box-shadow: 0 0 40px rgba(0,0,0,0.08); }
+        .page { display: none; flex: 1; flex-direction: column; overflow: hidden; will-change: transform, opacity; }
+        .page.active { display: flex; animation: fadeInPage 0.15s ease-out forwards; }
+        .top-bar { background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%); color: white; padding: 16px 20px; padding-top: calc(16px + env(safe-area-inset-top)); display: flex; align-items: center; justify-content: space-between; min-height: 60px; box-shadow: 0 2px 10px rgba(0,0,0,0.15); transition: background 0.3s; z-index: 10; }
+        .top-bar h1 { font-size: 18px; font-weight: 700; margin: 0; letter-spacing: -0.3px; }
+        .chat-area { flex: 1; overflow-y: auto; padding: 20px; background-color: var(--bg); background-size: cover; background-position: center; background-attachment: fixed; scroll-behavior: smooth; position: relative; }
+        .chat-area.has-bg::before { content: ''; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,0.3); z-index: 0; pointer-events: none; }
+        .message { display: flex; margin-bottom: 20px; animation: slideIn 0.3s ease; position: relative; z-index: 1; }
+        @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .message.self { flex-direction: row-reverse; }
+        .avatar { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 16px; flex-shrink: 0; box-shadow: 0 4px 12px rgba(0,0,0,0.1); overflow: hidden; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+        .clickable-avatar { cursor: pointer; }
+        .message-content { max-width: 70%; margin: 0 12px; display: flex; flex-direction: column; }
+        .message:not(.self) .message-content { align-items: flex-start; }
+        .message.self .message-content { align-items: flex-end; }
+        .message-name { font-size: 12px; color: var(--text-muted); margin-bottom: 4px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; text-shadow: 0 1px 2px rgba(255,255,255,0.8);}
+        .message.self .message-name { justify-content: flex-end; }
+        .bubble { width: fit-content; padding: 12px 16px; border-radius: 18px; word-break: break-word; white-space: pre-wrap; line-height: 1.5; font-size: 15px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); transition: background 0.3s; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; backdrop-filter: blur(5px); }
+        .message:not(.self) .bubble { background: rgba(255, 255, 255, 0.95); border-bottom-left-radius: 4px; }
+        .message.self .bubble { background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%); color: white; border-bottom-right-radius: 4px; }
+        .bubble img { max-width: 100%; border-radius: 10px; margin-top: 8px; }
+        .bubble audio { width: 200px; margin-top: 8px; }
+        .reply-box { font-size: 12px; background: rgba(0,0,0,0.04); padding: 6px 10px; border-radius: 8px; margin-bottom: 8px; border-left: 3px solid rgba(0,0,0,0.15); color: var(--text-muted); }
+        .message.self .reply-box { background: rgba(255,255,255,0.15); border-left-color: rgba(255,255,255,0.6); color: rgba(255,255,255,0.9); }
+        .delete-msg-btn { position: absolute; top: 0; right: 0; color: #ef4444; font-size: 14px; cursor: pointer; opacity: 0; transition: opacity 0.2s; padding: 5px; }
+        .message:hover .delete-msg-btn { opacity: 1; }
+        .user-tag { font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: bold; text-transform: uppercase; display: inline-flex; align-items: center; justify-content: center; line-height: 1; gap: 3px;}
+        .tag-default { background: rgba(226, 232, 240, 0.9); color: #64748b; }
+        .tag-admin { background: rgba(254, 226, 226, 0.9); color: #ef4444; }
+        .tag-vip { background: rgba(254, 243, 199, 0.9); color: #d97706; border: 1px solid rgba(253, 230, 138, 0.9); }
+        .tag-dev { background: linear-gradient(135deg, #FF007A 0%, #7928CA 100%); color: white; border: none; box-shadow: 0 2px 6px rgba(121, 40, 202, 0.4); }
+        .tag-info { background: rgba(224, 231, 255, 0.9); color: #4338ca; }
+        .tag-male { background: rgba(224, 242, 254, 0.9); color: #0369a1; border: 1px solid rgba(186, 230, 253, 0.9); }
+        .tag-female { background: rgba(252, 231, 243, 0.9); color: #be185d; border: 1px solid rgba(251, 207, 232, 0.9); }
+        .system-broadcast { width: 100%; text-align: center; margin: 15px 0; font-size: 12px; color: var(--text-muted); clear: both; z-index: 1; position: relative;}
+        .system-broadcast span { background: rgba(241, 245, 249, 0.9); padding: 4px 12px; border-radius: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .new-msg-badge { position: absolute; bottom: 85px; left: 50%; transform: translateX(-50%); background: var(--primary); color: white; padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3); z-index: 1000; display: none; animation: bounceIn 0.3s ease; }
+        @keyframes bounceIn { 0% { transform: translate(-50%, 10px); opacity: 0; } 100% { transform: translate(-50%, 0); opacity: 1; } }
+        .reply-preview-container { display: none; padding: 10px 16px; background: #f8fafc; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-muted); position: relative; }
+        .reply-preview-text { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; padding-right: 20px; border-left: 3px solid var(--primary); padding-left: 8px;}
+        .reply-cancel-btn { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 18px; color: #cbd5e1; cursor: pointer; }
+        .input-area { padding: 12px 16px; padding-bottom: calc(12px + env(safe-area-inset-bottom)); background: white; border-top: 1px solid var(--border); display: flex; gap: 10px; align-items: center; z-index: 10; position: relative;}
+        .input-area input { flex: 1; padding: 12px 18px; border: none; border-radius: 24px; background: var(--bg); outline: none; font-size: 15px; transition: all 0.2s; min-width: 50px; }
+        .icon-btn { width: 44px; height: 44px; border-radius: 50%; border: none; background: var(--bg); color: var(--text); display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s; font-size: 18px; flex-shrink: 0; }
+        .icon-btn:hover { background: #eef2ff; color: var(--primary); transform: scale(1.05); }
+        .icon-btn.primary { background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%); color: white; transition: background 0.3s; }
+        .bottom-nav { background: white; border-top: 1px solid var(--border); display: flex; padding: 8px 0; padding-bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 10; position: relative;}
+        .nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 6px; cursor: pointer; transition: color 0.3s; color: var(--text-muted); position: relative; }
+        .nav-item:hover, .nav-item.active { color: var(--primary); }
+        .nav-item i { font-size: 22px; margin-bottom: 4px; }
+        .nav-item span { font-size: 11px; font-weight: 600; }
+        .nav-badge { position: absolute; top: 4px; right: 15px; background: #ef4444; width: 8px; height: 8px; border-radius: 50%; display: none; }
+        .friends-list { flex: 1; overflow-y: auto; }
+        .section-title { font-size: 13px; font-weight: 700; color: var(--text-muted); padding: 16px 20px 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .friend-item { display: flex; align-items: center; padding: 14px 20px; cursor: pointer; transition: background 0.2s; }
+        .friend-item:hover { background: var(--bg); }
+        .friend-item .avatar { margin-right: 14px; }
+        .friend-info { flex: 1; }
+        .friend-name { font-weight: 600; font-size: 15px; margin-bottom: 2px; }
+        .friend-status { font-size: 13px; color: var(--text-muted); }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #22c55e; display: inline-block; margin-right: 6px; }
+        .status-dot.offline { background: #cbd5e1; }
+
+        .post-card { background: white; margin: 12px 16px; border-radius: 16px; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,0.06); position: relative; }
+        .pinned-badge { position: absolute; top: -6px; left: -6px; background: linear-gradient(135deg, #ef4444 0%, #f97316 100%); color: white; font-size: 11px; padding: 4px 10px; border-radius: 12px 0 12px 0; font-weight: bold; box-shadow: 2px 2px 8px rgba(239,68,68,0.3); z-index: 2;}
+        .post-header { display: flex; align-items: center; padding: 14px 16px; }
+        .post-header .avatar { margin-right: 12px; }
+        .post-author { flex: 1; }
+        .post-author-name { font-weight: 600; font-size: 15px; display: flex; align-items: center; cursor: pointer; }
+        .post-time { font-size: 12px; color: var(--text-muted); }
+        .post-content { padding: 0 16px 12px; font-size: 15px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+        .post-images { padding: 0 16px 12px; }
+        .post-images img { max-width: 100%; border-radius: 8px; max-height: 300px; object-fit: cover; cursor: pointer; }
+        .post-actions { display: flex; padding: 10px 16px; border-top: 1px solid var(--border); }
+        .action-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--text-muted); font-size: 14px; cursor: pointer; padding: 6px; border-radius: 8px; transition: all 0.2s; }
+        .action-btn:hover { background: var(--bg); color: var(--primary); }
+        .action-btn.liked { color: #ef4444; }
+        .action-btn.favorited { color: #f59e0b; }
+        .delete-btn { position: absolute; top: 16px; right: 16px; color: #ef4444; cursor: pointer; font-size: 18px; padding: 5px; opacity: 0.7; transition: opacity 0.2s; z-index: 2; }
+        .delete-btn:hover { opacity: 1; }
+        .comments-section { background: var(--bg); padding: 12px 16px; border-top: 1px solid var(--border); display: none; }
+        .comment-item { font-size: 14px; margin-bottom: 8px; line-height: 1.4; }
+        .comment-user { font-weight: 600; color: var(--primary-dark); margin-right: 6px; }
+        .comment-input-wrap { display: flex; gap: 8px; margin-top: 10px; }
+        .comment-input-wrap input { flex: 1; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 20px; outline: none; font-size: 13px; }
+        .comment-send-btn { background: var(--primary); color: white; border: none; border-radius: 20px; padding: 0 14px; font-size: 13px; cursor: pointer; transition: background 0.3s; }
+
+        .create-post { padding: 16px; background: white; margin: 12px 16px; border-radius: 16px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+        .create-post textarea { width: 100%; border: none; outline: none; resize: none; font-size: 15px; min-height: 80px; }
+        .create-post-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+        .add-btn { padding: 6px 14px; border-radius: 16px; border: none; background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%); color: white; font-size: 13px; font-weight: 600; cursor: pointer; transition: background 0.3s; }
+        .profile-header { background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%); padding: 30px 20px; padding-top: calc(30px + env(safe-area-inset-top)); text-align: center; color: white; transition: background 0.3s; position: relative; z-index: 1;}
+        .profile-avatar { width: 90px; height: 90px; border-radius: 24px; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; margin: 0 auto 14px; font-size: 36px; font-weight: 700; border: 3px solid rgba(255,255,255,0.3); cursor: pointer; transition: transform 0.2s; overflow: hidden; position: relative; }
+        .profile-avatar:hover { transform: scale(1.05); }
+        .profile-avatar:hover::after { content: "更换"; position: absolute; bottom: 0; width: 100%; background: rgba(0,0,0,0.5); font-size: 12px; padding: 4px 0; }
+        .profile-name { font-size: 22px; font-weight: 700; margin-bottom: 4px; cursor: pointer; }
+        .profile-id { font-size: 14px; opacity: 0.8; margin-bottom: 12px; }
+        .menu-list { margin: 16px; border-radius: 16px; overflow: hidden; background: white; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+        .menu-item { display: flex; align-items: center; padding: 16px 20px; cursor: pointer; transition: background 0.2s; border-bottom: 1px solid var(--border); }
+        .menu-item:last-child { border-bottom: none; }
+        .menu-item:hover { background: var(--bg); }
+        .menu-item i { font-size: 20px; color: var(--primary); margin-right: 14px; width: 24px; text-align: center; transition: color 0.3s;}
+        .menu-item span { flex: 1; font-weight: 500; }
+        .notification { position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-100px); background: rgba(0,0,0,0.85); color: white; padding: 12px 24px; border-radius: 12px; font-size: 14px; font-weight: 500; z-index: 9999; transition: transform 0.3s ease; backdrop-filter: blur(10px); }
+        .notification.show { transform: translateX(-50%) translateY(0); }
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+        .form-select, .form-control { padding: 12px 16px; border-radius: 12px; border: 1px solid var(--border); outline: none; width: 100%; background-color: var(--bg); font-size: 15px; color: var(--text); }
+        .friend-popup { position: absolute; bottom: 80px; left: 20px; right: 20px; background: white; padding: 20px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.15); z-index: 500; text-align: center; animation: slideIn 0.3s ease; display: none; }
+        .unread-badge { background: #ef4444; color: white; font-size: 10px; font-weight: bold; padding: 2px 6px; border-radius: 10px; margin-left: auto; }
+        .fullscreen-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: var(--bg); z-index: 2000; display: none; flex-direction: column; animation: slideInRight 0.3s ease; }
+        @keyframes slideInRight { from { transform: translateX(100%); } to { transform: translateX(0); } }
+        .radar-pulse { width: 100px; height: 100px; border-radius: 50%; background: rgba(99, 102, 241, 0.15); position: relative; margin-bottom: 25px; display: flex; align-items: center; justify-content: center; }
+        .radar-pulse::before, .radar-pulse::after { content: ''; position: absolute; width: 100%; height: 100%; border-radius: 50%; background: rgba(99, 102, 241, 0.3); animation: pulse 2s infinite cubic-bezier(0.21, 0.53, 0.56, 0.8); }
+        .radar-pulse::after { animation-delay: 1s; }
+        .radar-center { width: 30px; height: 30px; background: var(--primary); border-radius: 50%; z-index: 2; box-shadow: 0 0 15px var(--primary); }
+        @keyframes pulse { 0% { transform: scale(0.8); opacity: 1; } 100% { transform: scale(2.5); opacity: 0; } }
+        .overlay-content { flex: 1; overflow-y: auto; padding-bottom: 20px; position: relative; z-index: 5; }
+        .user-profile-card { background: white; margin: 20px 16px; border-radius: 16px; padding: 24px 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); text-align: center; display: flex; flex-direction: column; align-items: center; }
+        .user-profile-avatar { width: 84px; height: 84px; border-radius: 24px; margin-bottom: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); background: linear-gradient(135deg, #667eea, #764ba2); color: white; display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: bold; overflow: hidden; }
+        .user-profile-bio { font-size: 14px; color: var(--text-muted); margin: 16px 0; line-height: 1.6; background: #f8fafc; padding: 14px; border-radius: 12px; text-align: center; width: 100%; border: 1px dashed var(--border); }
+        .up-action-btns { display: flex; gap: 12px; width: 100%; margin-top: 8px; }
+        .conv-item { display: flex; align-items: center; padding: 14px 20px; cursor: pointer; transition: background 0.2s; border-bottom: 1px solid var(--border); background: white; }
+        .conv-item:hover { background: var(--bg); }
+        .conv-item .avatar { margin-right: 14px; position: relative; }
+        .conv-info { flex: 1; overflow: hidden; }
+        .conv-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+        .conv-name { font-weight: 600; font-size: 16px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .conv-time { font-size: 12px; color: var(--text-muted); flex-shrink: 0; margin-left: 10px;}
+        .conv-preview { font-size: 13px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .online-indicator { position: absolute; bottom: -2px; right: -2px; width: 12px; height: 12px; background: #22c55e; border: 2px solid white; border-radius: 50%; }
+        .public-hero-card { background: linear-gradient(135deg, var(--primary) 0%, #a855f7 100%); margin: 16px; border-radius: 24px; padding: 24px; color: white; box-shadow: 0 12px 30px rgba(99, 102, 241, 0.35); position: relative; overflow: hidden; cursor: pointer; transition: transform 0.2s; }
+        .public-hero-card:active { transform: scale(0.98); }
+        .public-hero-card::after { content: 'HALL'; position: absolute; right: -10px; bottom: -20px; font-size: 80px; font-weight: 900; opacity: 0.1; font-style: italic; pointer-events: none; }
+        .hero-title { font-size: 22px; font-weight: 800; margin-bottom: 8px; display: flex; align-items: center; }
+        .hero-preview { font-size: 14px; opacity: 0.9; line-height: 1.4; max-width: 80%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .conv-section-header { padding: 16px 20px 8px; font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; display: flex; align-items: center; gap: 8px; }
+        .conv-section-header::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+        .leave-match-btn { background: rgba(239, 68, 68, 0.1); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+
+        /* 日记时间轴专用样式 */
+        .diary-nav-pills { display: flex; padding: 10px 16px; background: white; border-bottom: 1px solid var(--border); }
+        .diary-nav-pills .pill { flex: 1; text-align: center; font-size: 14px; font-weight: 600; color: var(--text-muted); padding: 8px 0; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.2s; }
+        .diary-nav-pills .pill.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+        .diary-timeline-container { padding: 20px 16px; position: relative; }
+        .diary-timeline-line { position: absolute; left: 24px; top: 0; bottom: 0; width: 2px; background: var(--border); }
+        .diary-node { position: relative; margin-bottom: 24px; padding-left: 30px; }
+        .diary-node::before { content: ''; position: absolute; left: -20px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--primary); border: 2px solid white; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2); z-index: 1; }
+        .diary-content-card { background: white; border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+        .diary-date { font-size: 12px; color: var(--primary); font-weight: 600; margin-bottom: 6px; }
+        .diary-text { font-size: 14px; line-height: 1.5; color: var(--text); white-space: pre-wrap; word-break: break-word; }
+        .diary-img { max-width: 100%; border-radius: 8px; margin-top: 10px; cursor: pointer; }
+
+        /* 交错时间轴样式 */
+        .interleaved-timeline { position: relative; padding: 30px 10px; }
+        .interleaved-line { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: linear-gradient(to bottom, rgba(99,102,241,0.5), rgba(249,115,22,0.5)); transform: translateX(-50%); }
+        .ix-node { position: relative; width: 100%; margin-bottom: 30px; clear: both; display: flow-root; }
+        .ix-node::after { content: ''; position: absolute; left: 50%; top: 15px; width: 12px; height: 12px; border-radius: 50%; transform: translateX(-50%); z-index: 2; border: 2px solid white; }
+        .ix-bubble { width: 45%; padding: 14px; border-radius: 16px; font-size: 13px; line-height: 1.5; box-shadow: 0 4px 12px rgba(0,0,0,0.08); position: relative; white-space: pre-wrap; word-break: break-word; }
+        .ix-node.mine .ix-bubble { float: right; background: rgba(99,102,241,0.05); border-left: 3px solid var(--diary-me); }
+        .ix-node.mine::after { background: var(--diary-me); box-shadow: 0 0 0 2px rgba(99,102,241,0.2); }
+        .ix-node.peer .ix-bubble { float: left; background: rgba(249,115,22,0.05); border-right: 3px solid var(--diary-peer); }
+        .ix-node.peer::after { background: var(--diary-peer); box-shadow: 0 0 0 2px rgba(249,115,22,0.2); }
+        .ix-time { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+
+        .ex-list-item { background: white; border-radius: 12px; padding: 16px; margin: 10px 16px; display: flex; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,0.05); cursor: pointer; }
+        .ex-list-item .avatar { margin-right: 14px; }
+        .ex-info { flex: 1; }
+
+        .tab-pane { display: none; }
+        .tab-pane.active { display: block; animation: fadeInPage 0.2s ease-out; }
+
+        /* 长文自动折叠专用样式 */
+        .long-text-container { white-space: pre-wrap; word-break: break-word; }
+        .text-collapsed { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+        .toggle-text-btn { color: var(--primary); cursor: pointer; font-size: 13px; font-weight: 600; margin-top: 6px; display: inline-block; }
+    </style>
+</head>
+<body class="{{ 'theme-female' if gender == '女' else '' }}">
+
+<div class="app-container">
+    <div class="notification" id="notification"></div>
+
+    <div class="modal fade" id="redeemModal" tabindex="-1" style="z-index: 3000;">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius: 20px; border: none;">
+          <div class="modal-header" style="border-bottom: none;">
+            <h5 class="modal-title fw-bold" style="color: var(--primary);">👑 兑换 VIP</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <p style="font-size: 13px; color: var(--text-muted);">输入兑换码，即可解锁头像修改、发送和查看图片、解除好友上限以及使用定向匹配功能！</p>
+            <input type="text" id="redeem-code-input" class="form-control" placeholder="请输入你的兑换码" style="text-transform: uppercase;">
+          </div>
+          <div class="modal-footer" style="border-top: none;">
+            <button type="button" class="add-btn w-100" onclick="submitRedeem()" style="padding: 12px;">立即兑换</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal fade" id="profileCompletionModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" style="z-index: 3000;">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius: 20px; border: none;">
+          <div class="modal-header" style="border-bottom: none; padding-bottom: 0;">
+            <h5 class="modal-title fw-bold" style="color: var(--primary);">补充社区资料 🌈</h5>
+          </div>
+          <div class="modal-body">
+            <p style="font-size: 14px; color: var(--text-muted); margin-bottom: 20px;">为了给大家提供更好的社交体验，我们需要你补充以下基本信息才能进入社区：</p>
+            <select id="modal-gender" class="form-select mb-3">
+                <option value="" disabled selected>你的性别</option>
+                <option value="男">男生</option><option value="女">女生</option>
+            </select>
+            <select id="modal-self-attribute" class="form-select mb-3" required>
+                <option value="" disabled selected>你的自我属性</option>
+                <option value="S">S</option><option value="M">M</option>
+                <option value="Sub">Sub</option><option value="Dom">Dom</option>
+                <option value="Switch">Switch</option><option value="Normal">Normal</option>
+            </select>
+            <select id="modal-orientation" class="form-select mb-3" required>
+                <option value="" disabled selected>期望的取向属性</option>
+                <option value="S">S</option><option value="M">M</option>
+                <option value="Sub">Sub</option><option value="Dom">Dom</option>
+                <option value="Switch">Switch</option><option value="Normal">Normal</option>
+            </select>
+            <textarea id="modal-bio" class="form-control" rows="2" placeholder="一句话介绍自己（50字以内）" maxlength="50"></textarea>
+          </div>
+          <div class="modal-footer" style="border-top: none;">
+            <button type="button" class="add-btn w-100" onclick="submitProfileCompletion()" style="padding: 12px;">保存并进入社区</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal fade" id="editProfileModal" tabindex="-1" style="z-index: 3000;">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius: 20px; border: none;">
+          <div class="modal-header" style="border-bottom: none;">
+            <h5 class="modal-title fw-bold" style="color: var(--primary);">修改个人资料</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <label class="form-label text-muted" style="font-size: 13px; font-weight: 600;">社区昵称</label>
+            <input type="text" id="edit-nickname" class="form-control mb-3" placeholder="请输入好听的昵称">
+
+            <label class="form-label text-muted" style="font-size: 13px; font-weight: 600;">性别</label>
+            <select id="edit-gender" class="form-select mb-3">
+                <option value="男">男生</option><option value="女">女生</option>
+            </select>
+
+            <label class="form-label text-muted" style="font-size: 13px; font-weight: 600;">自我属性</label>
+            <select id="edit-self-attribute" class="form-select mb-3">
+                <option value="S">S</option><option value="M">M</option>
+                <option value="Sub">Sub</option><option value="Dom">Dom</option>
+                <option value="Switch">Switch</option><option value="Normal">Normal</option>
+            </select>
+
+            <label class="form-label text-muted" style="font-size: 13px; font-weight: 600;">期望取向</label>
+            <select id="edit-orientation" class="form-select mb-3">
+                <option value="S">S</option><option value="M">M</option>
+                <option value="Sub">Sub</option><option value="Dom">Dom</option>
+                <option value="Switch">Switch</option><option value="Normal">Normal</option>
+            </select>
+
+            <label class="form-label text-muted" style="font-size: 13px; font-weight: 600;">个人签名</label>
+            <textarea id="edit-bio" class="form-control" rows="2" placeholder="一句话介绍自己..." maxlength="50"></textarea>
+          </div>
+          <div class="modal-footer" style="border-top: none;">
+            <button type="button" class="add-btn w-100" onclick="submitEditProfile()" style="padding: 12px;">保存修改</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal fade" id="inviteDiaryModal" tabindex="-1" style="z-index: 3000;">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius: 20px; border: none;">
+          <div class="modal-header" style="border-bottom: none;">
+            <h5 class="modal-title fw-bold" style="color: var(--primary);">邀请好友交换日记</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body" id="diary-friend-list-body" style="max-height: 400px; overflow-y: auto;">
+              </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fullscreen-overlay" id="user-profile-page">
+        <div class="top-bar">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <i class="bi bi-chevron-left" onclick="$('#user-profile-page').hide()" style="font-size: 22px; cursor: pointer; font-weight: bold;"></i>
+                <h1 style="margin: 0;">TA 的主页</h1>
+            </div>
+        </div>
+
+        <div class="overlay-content">
+            <div class="user-profile-card">
+                <div class="user-profile-avatar" id="up-avatar"></div>
+                <h4 class="fw-bold mb-1" id="up-nickname" style="display: flex; align-items: center; justify-content: center;"></h4>
+                <div style="font-size: 12px; color: #94a3b8; margin-bottom: 16px;">淤青 ID: <span id="up-id"></span></div>
+                <div id="up-tags" style="display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;"></div>
+                <div class="user-profile-bio" id="up-bio"></div>
+                <div class="up-action-btns">
+                    <button class="add-btn" id="up-btn-friend" style="flex: 1; background: #e2e8f0; color: var(--text);" onclick="upAddFriend()">加为好友</button>
+                    <button class="add-btn" id="up-btn-chat" style="flex: 1;" onclick="upStartChat()">发消息</button>
+                </div>
+            </div>
+            <div class="section-title ps-3 mt-1">TA 的动态</div>
+            <div id="up-moments-list" style="padding-bottom: 30px;"></div>
+        </div>
+    </div>
+
+    <div id="matching-overlay" style="display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.95); z-index: 2500; flex-direction: column; align-items: center; justify-content: center;">
+        <div class="radar-pulse"><div class="radar-center"></div></div>
+        <h4 style="color: var(--text); font-weight: 700; font-size: 18px;" id="matching-title">雷达正在扫描...</h4>
+        <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 30px;" id="matching-desc">正在为你寻找有趣的灵魂</p>
+        <button class="add-btn" style="background: #ef4444; padding: 10px 30px;" onclick="cancelMatching()">取消匹配</button>
+    </div>
+
+    <div class="fullscreen-overlay" id="exchange-timeline-page" style="background: #f8fafc;">
+        <div class="top-bar">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <i class="bi bi-chevron-left" onclick="$('#exchange-timeline-page').hide()" style="font-size: 22px; cursor: pointer; font-weight: bold;"></i>
+                <h1 style="margin: 0; font-size: 16px;">与 <span id="ix-peer-name"></span> 的羁绊</h1>
+            </div>
+            <div><button class="leave-match-btn" id="cancel-exchange-btn">解除绑定</button></div>
+        </div>
+        <div class="overlay-content interleaved-timeline" id="ix-timeline-content">
+            </div>
+    </div>
+
+    <div class="fullscreen-overlay" id="favorites-page">
+        <div class="top-bar">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <i class="bi bi-chevron-left" onclick="$('#favorites-page').hide()" style="font-size: 22px; cursor: pointer; font-weight: bold;"></i>
+                <h1 style="margin: 0;">我的收藏</h1>
+            </div>
+        </div>
+        <div class="overlay-content" id="fav-list-container"></div>
+    </div>
+
+    <div class="friend-popup" id="friend-prompt">
+        <h5 style="font-weight: 700; color: var(--primary); margin-bottom: 10px;">聊得火热 🔥</h5>
+        <p style="font-size: 14px; color: var(--text-muted); margin-bottom: 16px;">你们已经聊了很久啦，要不要加个好友方便下次联系？</p>
+        <div style="display: flex; gap: 10px;">
+            <button class="add-btn" style="flex: 1; background: #e2e8f0; color: var(--text);" onclick="$('#friend-prompt').hide()">再看看</button>
+            <button class="add-btn" style="flex: 1;" onclick="sendFriendRequest()">加为好友</button>
+        </div>
+    </div>
+
+    <div class="page active" id="page-conversations">
+        <div class="top-bar"><h1 style="margin: 0;">💬 聊天</h1></div>
+        <div style="flex: 1; overflow-y: auto; background: var(--bg);"><div id="conversation-list"></div></div>
+    </div>
+
+    <div class="page" id="page-chat">
+        <div class="top-bar">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <i class="bi bi-chevron-left" id="back-to-friends" style="display: block; font-size: 22px; cursor: pointer; font-weight: bold;" onclick="exitChat()"></i>
+                <h1 id="chat-title" style="cursor: pointer; margin: 0;">🏠 淤青大厅</h1>
+            </div>
+            <div id="match-header-actions" style="display:none;">
+                <button class="leave-match-btn" onclick="leaveMatch()">离开匹配</button>
+            </div>
+        </div>
+        <div class="chat-area {% if bg_image %}has-bg{% endif %}" id="msg-box" style="{% if bg_image %}background-image: url('/static/uploads/{{ bg_image }}');{% endif %}"></div>
+        <div class="new-msg-badge" id="new-msg-badge">⬇ 有新消息</div>
+        <div id="emoji-picker-container" style="display: none; position: absolute; bottom: 120px; left: 15px; z-index: 1050; box-shadow: 0 10px 25px rgba(0,0,0,0.15); border-radius: 12px; overflow: hidden;">
+            <emoji-picker style="--num-columns: 6; --emoji-size: 1.5rem; --background: var(--surface);"></emoji-picker>
+        </div>
+        <div class="reply-preview-container" id="reply-preview">
+            <div class="reply-preview-text" id="reply-preview-text"></div>
+            <i class="bi bi-x-circle-fill reply-cancel-btn" onclick="cancelReply()"></i>
+        </div>
+        <div class="input-area">
+            <button class="icon-btn" id="record-btn"><i class="bi bi-mic"></i></button>
+            <label class="icon-btn" style="margin: 0;"><i class="bi bi-paperclip"></i><input type="file" id="file-input" hidden></label>
+            <button class="icon-btn" id="emoji-btn"><i class="bi bi-emoji-smile"></i></button>
+            <input type="text" id="input-msg" placeholder="说点什么...">
+            <button class="icon-btn primary" id="send-btn"><i class="bi bi-send-fill"></i></button>
+        </div>
+    </div>
+
+    <div class="page" id="page-diary">
+        <div class="top-bar"><h1 style="margin: 0;">🌅 一日</h1></div>
+
+        <div class="diary-nav-pills">
+            <div class="pill active" data-target="diary-mine">我的日记</div>
+            <div class="pill" data-target="diary-exchange">交换空间</div>
+            <div class="pill" data-target="diary-match">匹配引擎</div>
+        </div>
+
+        <div style="flex: 1; overflow-y: auto; background: var(--bg); position: relative;">
+
+            <div class="tab-pane active" id="diary-mine">
+                <div class="create-post">
+                    <textarea id="diary-content" placeholder="记录今天的故事，写给未来的那个TA..."></textarea>
+                    <div class="create-post-actions">
+                        <label class="icon-btn" style="margin: 0; position: relative;">
+                            <i class="bi bi-image"></i>
+                            <input type="file" id="diary-image" hidden accept="image/*">
+                            <span id="diary-image-badge" style="display:none; position:absolute; top:5px; right:5px; width:8px; height:8px; background:red; border-radius:50%;"></span>
+                        </label>
+                        <button class="add-btn" id="diary-submit-btn" onclick="createDiary()">写在今天</button>
+                    </div>
+                </div>
+
+                <div class="diary-timeline-container" id="my-diary-list">
+                    </div>
+            </div>
+
+            <div class="tab-pane" id="diary-exchange">
+                <div style="padding: 16px 16px 0; display: flex; justify-content: space-between;">
+                    <button class="add-btn" style="background: linear-gradient(135deg, #f97316, #f59e0b); flex: 1; margin-right: 8px;" onclick="startRandomDiaryMatch()"><i class="bi bi-shuffle"></i> 随机交换</button>
+                    <button class="add-btn" style="background: #e2e8f0; color: var(--text); flex: 1; margin-left: 8px;" onclick="$('#inviteDiaryModal').modal('show');"><i class="bi bi-person-plus-fill"></i> 邀请好友</button>
+                </div>
+
+                <div class="section-title mt-2">待处理邀请</div>
+                <div id="diary-pending-list"></div>
+
+                <div class="section-title mt-2">交换中的羁绊</div>
+                <div id="diary-active-list"></div>
+            </div>
+
+            <div class="tab-pane" id="diary-match" style="padding: 20px;">
+                <div class="create-post" style="text-align: center; padding: 30px 20px; margin: 0;">
+                    <h3 style="margin-bottom: 25px; font-weight: 700; color: var(--primary);">灵魂匹配引擎</h3>
+                    <div style="text-align: left; margin-bottom: 15px;">
+                        <label style="font-weight: 600; font-size: 14px; margin-bottom: 8px; display: block; color: var(--text-muted);">我的地区</label>
+                        <select id="match-province" class="form-select mb-3">
+                            <optgroup label="直辖市"><option value="北京">北京</option><option value="上海">上海</option><option value="天津">天津</option><option value="重庆">重庆</option></optgroup>
+                            <optgroup label="华南/华东/华中"><option value="广东">广东</option><option value="浙江">浙江</option><option value="江苏">江苏</option><option value="福建">福建</option><option value="山东">山东</option><option value="安徽">安徽</option><option value="江西">江西</option><option value="河南">河南</option><option value="湖北">湖北</option><option value="湖南">湖南</option><option value="海南">海南</option><option value="广西">广西</option></optgroup>
+                            <optgroup label="华北/东北"><option value="河北">河北</option><option value="山西">山西</option><option value="内蒙古">内蒙古</option><option value="辽宁">辽宁</option><option value="吉林">吉林</option><option value="黑龙江">黑龙江</option></optgroup>
+                            <optgroup label="西南/西北"><option value="四川">四川</option><option value="贵州">贵州</option><option value="云南">云南</option><option value="西藏">西藏</option><option value="陕西">陕西</option><option value="甘肃">甘肃</option><option value="青海">青海</option><option value="宁夏">宁夏</option><option value="新疆">新疆</option></optgroup>
+                            <optgroup label="港澳台及其他"><option value="香港">香港</option><option value="澳门">澳门</option><option value="台湾">台湾</option><option value="海外">海外及其他</option></optgroup>
+                        </select>
+                        <label style="font-weight: 600; font-size: 14px; margin-bottom: 8px; display: block; color: var(--text-muted);">期望对方的地区</label>
+                        <select id="match-target-region" class="form-select mb-3">
+                            <option value="none">随缘 (不限地区)</option>
+                            <option value="same_province">同城/同省份</option>
+                        </select>
+                        <label style="font-weight: 600; font-size: 14px; margin-bottom: 8px; display: block; color: var(--text-muted);">期望对方的属性</label>
+                        <select id="match-target-attr" class="form-select mb-3">
+                            <option value="none">随缘 (不限属性)</option>
+                            <option value="S">S</option><option value="M">M</option><option value="Sub">Sub</option><option value="Dom">Dom</option><option value="Switch">Switch</option><option value="Normal">Normal</option>
+                        </select>
+                        <label style="font-weight: 600; font-size: 14px; margin-bottom: 8px; display: block; color: var(--text-muted);">期望对方的性别</label>
+                        <select id="match-target-gender" class="form-select mb-3">
+                            <option value="none">随缘 (不限性别)</option>
+                            <option value="男">男生</option><option value="女">女生</option>
+                        </select>
+                    </div>
+                    <button class="add-btn" id="match-btn-submit" style="width: 100%; padding: 14px; font-size: 16px; border-radius: 24px; margin-top: 10px;" onclick="startMatching()">
+                        <i class="bi bi-radar radar-icon" style="margin-right: 5px;"></i> 立即开启匹配
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <div class="page" id="page-friends">
+        <div class="top-bar"><h1>👥 好友与请求</h1></div>
+        <div class="friends-list">
+            <div class="section-title">收到的好友请求</div>
+            <div id="friend-requests"></div>
+            <div class="section-title">我的好友</div>
+            <div id="friend-list"></div>
+        </div>
+    </div>
+
+    <div class="page" id="page-moments">
+        <div class="top-bar"><h1>🌟 动态空间</h1><div></div></div>
+        <div style="flex: 1; overflow-y: auto; background: var(--bg);">
+            <div class="create-post">
+                <textarea id="post-content" placeholder="分享此时此刻的想法..."></textarea>
+                <div class="create-post-actions">
+                    <label class="icon-btn" style="margin: 0; position: relative;">
+                        <i class="bi bi-image"></i>
+                        <input type="file" id="post-image" hidden accept="image/*">
+                        <span id="image-badge" style="display:none; position:absolute; top:5px; right:5px; width:8px; height:8px; background:red; border-radius:50%;"></span>
+                    </label>
+                    <button class="add-btn" id="post-submit-btn" onclick="createPost()">发布</button>
+                </div>
+            </div>
+            <div id="moments-list"></div>
+        </div>
+    </div>
+
+    <div class="page" id="page-profile">
+        <div style="flex: 1; overflow-y: auto;">
+            <div class="profile-header">
+                <input type="file" id="avatar-upload-input" hidden accept="image/*">
+                <div class="profile-avatar" id="profile-avatar" onclick="triggerAvatarUpload()">
+                    {% if avatar %}<img src="/static/uploads/{{ avatar }}" style="width:100%; height:100%; border-radius:inherit; object-fit:cover;" id="my-avatar-img">{% else %}<span id="avatar-text">我</span>{% endif %}
+                </div>
+                <div class="profile-name" id="profile-name" onclick="editProfile()">{{ nickname or username }} <i class="bi bi-pencil-square" style="font-size: 14px; opacity: 0.6;"></i></div>
+                <div class="profile-id">
+                    <span class="user-tag tag-info" id="my-gender-tag">{{ gender }}</span>
+                    <span class="user-tag tag-info" id="my-self-attribute-tag">{{ self_attribute }}</span>
+                    <span class="user-tag tag-info" id="my-orientation-tag">偏好 {{ orientation }}</span>
+                </div>
+                <div style="font-size: 13px; opacity: 0.9; padding: 0 40px; margin-top: 10px;" id="my-bio-text">{{ bio }}</div>
+            </div>
+            <div class="menu-list">
+                <div class="menu-item" onclick="openRedeemModal()" style="background: #fffbeb;">
+                    <i class="bi bi-gift text-warning"></i><span style="color:#d97706; font-weight: bold;">兑换 VIP 特权</span><i class="bi bi-chevron-right arrow"></i>
+                </div>
+                <div class="menu-item" onclick="openFavorites()"><i class="bi bi-star"></i><span>我的收藏</span><i class="bi bi-chevron-right arrow"></i></div>
+                <div class="menu-item" onclick="$('.nav-item[data-page=\\'conversations\\']').click();"><i class="bi bi-chat-dots"></i><span>我的消息</span><i class="bi bi-chevron-right arrow"></i></div>
+                <input type="file" id="bg-upload-input" hidden accept="image/*">
+                <div class="menu-item" onclick="$('#bg-upload-input').click()"><i class="bi bi-image"></i><span>修改聊天背景</span><i class="bi bi-chevron-right arrow"></i></div>
+                <div class="menu-item" onclick="editProfile()"><i class="bi bi-person-lines-fill"></i><span>修改资料</span><i class="bi bi-chevron-right arrow"></i></div>
+                <div class="menu-item" style="color: #ef4444;" onclick="location.href='/logout'"><i class="bi bi-box-arrow-right" style="color: #ef4444;"></i><span>退出登录</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="bottom-nav">
+        <div class="nav-item active" data-page="conversations"><i class="bi bi-chat-square-text-fill"></i><span>聊天</span><div class="nav-badge" id="chat-nav-badge"></div></div>
+        <div class="nav-item" data-page="diary"><i class="bi bi-journal-bookmark-fill"></i><span>一日</span></div>
+        <div class="nav-item" data-page="friends"><i class="bi bi-people-fill"></i><span>好友</span><div class="nav-badge" id="friend-nav-badge"></div></div>
+        <div class="nav-item" data-page="moments"><i class="bi bi-stars"></i><span>动态</span></div>
+        <div class="nav-item" data-page="profile"><i class="bi bi-person-fill"></i><span>我的</span></div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script>
+    let current_mode = "public", current_with = null;
+    let last_public_id = 0, last_private_id = 0, first_public_id = null, first_private_id = null;
+    let isFetchingHistory = false, current_reply_text = "";
+
+    let myId = {{ user_id }};
+    let myName = {{ (nickname or username) | tojson | safe }};
+    let myAvatar = {{ (avatar or '') | tojson | safe }};
+    let myGender = {{ (gender or '') | tojson | safe }};
+    let mySelfAttribute = {{ (self_attribute or '') | tojson | safe }};
+    let myOrientation = {{ (orientation or '') | tojson | safe }};
+    let myBio = {{ (bio or '') | tojson | safe }};
+    let myIsAdmin = "{{ is_admin }}" === "True";
+    let myIsVip = "{{ is_vip }}" === "True";
+
+    let mediaRecorder = null, audioChunks = [], postImageData = null, matchTimer = null;
+    let diaryImageData = null, matchType = null;
+    let currentFriendsList = [], currentFriendsData = [], friendPromptShown = false, currentProfileUserId = null;
+
+    const socket = io();
+    socket.on('connect', () => { console.log('WebSocket 连接成功'); });
+    socket.on('new_message', function(m) {
+        let isPublicView = (current_mode === "public" && !m.receiver_id);
+        let isPrivateView = (current_mode === "private" && (m.sender_id === current_with || (m.sender_id === myId && m.receiver_id === current_with)));
+
+        if (isPublicView || isPrivateView) {
+            if ($(`.message[data-id="${m.id}"]`).length === 0) {
+                $("#msg-box").append(renderMsg(m));
+                let msgBox = $("#msg-box")[0];
+                let isScrolledUp = msgBox.scrollHeight - msgBox.scrollTop - msgBox.clientHeight > 50;
+                if (!isScrolledUp || m.sender_id === myId) msgBox.scrollTop = msgBox.scrollHeight;
+                else $("#new-msg-badge").show();
+            }
+        } else {
+            if (m.sender_id !== myId) {
+                if (m.file_type !== 'system' || !m.content.includes("会话已结束")) {
+                    showNotification(`📢 收到来自 ${m.user} 的新消息`);
+                    if(navigator.vibrate) navigator.vibrate([100, 50, 100]);
+                    if (window.AndroidApp) {
+                        let notifyContent = m.content ? m.content : "[图片/多媒体]";
+                        AndroidApp.showNativeNotification(m.user, notifyContent);
+                    }
+                }
+                if(m.receiver_id) $("#friend-nav-badge").show(); else $("#chat-nav-badge").show();
+            }
+        }
+
+        if ($("#page-conversations").hasClass("active")) loadConversations();
+        if (m.content && m.content.includes("日记交换")) loadDiaryExchanges();
+    });
+
+    $("#emoji-btn").click(function(e) { e.stopPropagation(); $("#emoji-picker-container").fadeToggle(150); });
+    $(document).click(function(e) { if (!$(e.target).closest('#emoji-picker-container, #emoji-btn').length) $("#emoji-picker-container").fadeOut(150); });
+    document.querySelector('emoji-picker').addEventListener('emoji-click', event => { const input = document.getElementById('input-msg'); input.value += event.detail.unicode; input.focus(); });
+
+    function renderAvatar(path, fallback) {
+        if (path && path !== "None" && path !== "") return `<img src="/static/uploads/${path}" style="width:100%; height:100%; border-radius:inherit; object-fit:cover;">`;
+        return fallback ? fallback.charAt(0).toUpperCase() : "?";
+    }
+    function showNotification(txt) { $("#notification").text(txt).addClass("show"); setTimeout(() => $("#notification").removeClass("show"), 2500); }
+
+    $("#msg-box").on('contextmenu', '.message .avatar, .message .bubble', function(e) { e.preventDefault(); });
+
+    let pressTimer, isDragging = false;
+    $("#msg-box").on('touchstart mousedown', '.message .avatar', function(e) {
+        isDragging = false; let sender = $(this).closest('.message').data('sender');
+        pressTimer = setTimeout(() => { if(!isDragging && sender && sender !== myName && sender !== '?') { let input = $("#input-msg"); input.val(input.val() + "@" + sender + " ").focus(); if(navigator.vibrate) navigator.vibrate(50); } }, 500);
+    }).on('touchmove mousemove', '.message .avatar', function() { isDragging = true; clearTimeout(pressTimer);
+    }).on('touchend mouseup mouseleave', '.message .avatar', function() { clearTimeout(pressTimer); });
+
+    $("#msg-box").on('touchstart mousedown', '.message .bubble', function(e) {
+        isDragging = false; let msgDiv = $(this).closest('.message'); if (msgDiv.hasClass('is-deleted')) return;
+        let sender = msgDiv.data('sender'); let rawContent = decodeURIComponent(msgDiv.data('raw')); if (!rawContent) rawContent = "[图片/语音/文件]";
+        pressTimer = setTimeout(() => { if(!isDragging) { let snippet = rawContent.substring(0, 30) + (rawContent.length > 30 ? "..." : ""); startReply(sender + ": " + snippet); if(navigator.vibrate) navigator.vibrate(50); } }, 500);
+    }).on('touchmove mousemove', '.message .bubble', function() { isDragging = true; clearTimeout(pressTimer);
+    }).on('touchend mouseup mouseleave', '.message .bubble', function() { clearTimeout(pressTimer); });
+
+    function startReply(text) { current_reply_text = text; $("#reply-preview-text").text("引用：" + text); $("#reply-preview").slideDown(150); $("#input-msg").focus(); }
+    function cancelReply() { current_reply_text = ""; $("#reply-preview").slideUp(150); }
+
+    $("#msg-box").on("scroll", function() {
+        let msgBox = this; if (msgBox.scrollTop === 0) loadHistory();
+        if (msgBox.scrollHeight - msgBox.scrollTop - msgBox.clientHeight <= 50) { $("#new-msg-badge").hide(); $("#chat-nav-badge").hide(); }
+    });
+
+    $("#new-msg-badge").click(function() { let msgBox = $("#msg-box")[0]; $(msgBox).animate({ scrollTop: msgBox.scrollHeight }, 300); $(this).hide(); $("#chat-nav-badge").hide(); });
+
+    function loadHistory() {
+        if (isFetchingHistory) return;
+        let currentFirstId = current_mode === "public" ? first_public_id : first_private_id;
+        if (!currentFirstId || currentFirstId <= 1) return;
+        isFetchingHistory = true;
+        let url = current_mode === "public" ? `/api/public-messages?before_id=${currentFirstId}` : `/api/private-messages?before_id=${currentFirstId}&with=${current_with}`;
+        let msgBox = $("#msg-box")[0]; let oldScrollHeight = msgBox.scrollHeight;
+        $.ajax({
+            url: url, method: "GET",
+            success: function(data) {
+                if (Array.isArray(data) && data.length > 0) {
+                    let html = "";
+                    data.forEach(m => {
+                        if ($(`.message[data-id="${m.id}"]`).length > 0) return;
+                        if (current_mode === "public") first_public_id = Math.min(first_public_id, m.id);
+                        else first_private_id = Math.min(first_private_id, m.id);
+                        html += renderMsg(m);
+                    });
+                    if (html !== "") { $("#msg-box").prepend(html); msgBox.scrollTop = msgBox.scrollHeight - oldScrollHeight; }
+                } else { if (current_mode === "public") first_public_id = -1; else first_private_id = -1; }
+            },
+            complete: function() { isFetchingHistory = false; }
+        });
+    }
+
+    let lastFriendsHtml = "", lastRequestsHtml = "";
+
+    function scheduleDataSync() {
+        $.when(
+            $.get("/api/contacts").then(function(data) {
+                if (Array.isArray(data)) {
+                    currentFriendsList = data.map(f => f.id); currentFriendsData = data;
+                    let html = "", totalUnread = 0;
+                    data.forEach(u => {
+                        const dot = u.is_online ? "status-dot" : "status-dot offline";
+                        const badgeHtml = u.unread > 0 ? `<div class="unread-badge">${u.unread}</div>` : "";
+                        totalUnread += (u.unread || 0);
+                        html += `<div class="friend-item" onclick="startChat(${u.id}, '${u.username}')"><div class="avatar clickable-avatar" onclick="event.stopPropagation(); openUserProfile(${u.id});">${renderAvatar(u.avatar, u.username)}</div><div class="friend-info"><div class="friend-name">${u.username}</div><div class="friend-status"><span class="${dot}"></span>${u.is_online ? "在线" : "离线"}</div></div>${badgeHtml}</div>`;
+                    });
+                    let finalHtml = html || '<div style="padding: 40px 20px; text-align: center; color: var(--text-muted);">暂无好友</div>';
+                    if (finalHtml !== lastFriendsHtml) { $("#friend-list").html(finalHtml); lastFriendsHtml = finalHtml; }
+                    if (totalUnread > 0) $("#friend-nav-badge").show(); else $("#friend-nav-badge").hide();
+                }
+            }),
+            $.get("/api/friend_requests").then(function(data) {
+                if (Array.isArray(data)) {
+                    let html = "";
+                    data.forEach(r => { html += `<div class="friend-item" style="background: #f8fafc; border-radius: 12px; margin-bottom: 8px; border: 1px dashed var(--primary);"><div class="avatar clickable-avatar" onclick="openUserProfile(${r.requester_id})">${renderAvatar(r.avatar, r.username)}</div><div class="friend-info"><div class="friend-name">${r.username}</div><div class="friend-status" style="color: var(--primary);">请求加为好友</div></div><button class="add-btn" onclick="acceptFriend(${r.id})">同意</button></div>`; });
+                    let finalHtml = html || '<div style="padding: 10px 20px; font-size: 13px; color: #94a3b8;">暂无新请求</div>';
+                    if (finalHtml !== lastRequestsHtml) { $("#friend-requests").html(finalHtml); lastRequestsHtml = finalHtml; }
+                }
+            }),
+            $.get("/api/deleted_messages").then(function(deleted_ids) {
+                if (Array.isArray(deleted_ids)) {
+                    deleted_ids.forEach(id => {
+                        let msgDiv = $(`div.message[data-id="${id}"]`);
+                        if (msgDiv.length > 0 && !msgDiv.hasClass('is-deleted')) {
+                            msgDiv.addClass('is-deleted');
+                            if (msgDiv.hasClass('self')) { msgDiv.find('.bubble').html("<span style='color:#ef4444; font-size:13px;'><i class='bi bi-exclamation-circle'></i> 该消息已被删除</span>"); msgDiv.find('.delete-msg-btn').remove(); }
+                            else msgDiv.fadeOut(300, function() { $(this).remove(); });
+                        }
+                    });
+                }
+            })
+        ).always(function() {
+            setTimeout(scheduleDataSync, 15000);
+            if ($("#page-conversations").hasClass("active")) loadConversations();
+        });
+    }
+
+    $(function() {
+        if (myName && !myAvatar) $("#avatar-text").text(myName.charAt(0).toUpperCase());
+        if (!myGender || !mySelfAttribute || !myOrientation || !myBio) {
+            let modal = new bootstrap.Modal(document.getElementById('profileCompletionModal'));
+            modal.show();
+        } else {
+            loadConversations();
+            scheduleDataSync();
+        }
+    });
+
+    function openRedeemModal() { new bootstrap.Modal(document.getElementById('redeemModal')).show(); }
+    function submitRedeem() {
+        const code = $("#redeem-code-input").val().trim();
+        if(!code) { showNotification("请输入兑换码"); return; }
+        $(".add-btn").prop("disabled", true);
+        $.ajax({
+            url: '/api/redeem', type: 'POST', contentType: 'application/json', data: JSON.stringify({code: code}),
+            success: function(res) { if(res.ok) { showNotification("兑换成功！"); setTimeout(() => location.reload(), 1500); } else { showNotification(res.error); } },
+            complete: function() { $(".add-btn").prop("disabled", false); }
+        });
+    }
+
+    function submitProfileCompletion() {
+        const g = $("#modal-gender").val();
+        const sa = $("#modal-self-attribute").val();
+        const o = $("#modal-orientation").val();
+        const b = $("#modal-bio").val().trim();
+        if (!g || !sa || !o || !b) { alert("请完整填写所有信息！"); return; }
+        $(".add-btn").prop("disabled", true).text("保存中...");
+        $.ajax({ url: "/api/update_profile", type: "POST", contentType: "application/json", data: JSON.stringify({gender: g, self_attribute: sa, orientation: o, bio: b}), success: function(res) { if(res.ok) location.reload(); } });
+    }
+
+    function editProfile() {
+        $("#edit-nickname").val(myName); $("#edit-gender").val(myGender);
+        $("#edit-self-attribute").val(mySelfAttribute);
+        $("#edit-orientation").val(myOrientation); $("#edit-bio").val(myBio);
+        let modal = new bootstrap.Modal(document.getElementById('editProfileModal')); modal.show();
+    }
+
+    function submitEditProfile() {
+        const n = $("#edit-nickname").val().trim(); const g = $("#edit-gender").val();
+        const sa = $("#edit-self-attribute").val();
+        const o = $("#edit-orientation").val(); const b = $("#edit-bio").val().trim();
+        if (!n) { showNotification("昵称不能为空哦"); return; }
+        $.ajax({
+            url: "/api/update_profile", type: "POST", contentType: "application/json", data: JSON.stringify({ nickname: n, gender: g, self_attribute: sa, orientation: o, bio: b }),
+            success: function(res) {
+                if(res.ok) {
+                    myName = n; myGender = g; mySelfAttribute = sa; myOrientation = o; myBio = b;
+                    $("#profile-name").html(`${myName} <i class="bi bi-pencil-square" style="font-size: 14px; opacity: 0.6;"></i>`);
+                    $("#my-gender-tag").text(myGender);
+                    $("#my-self-attribute-tag").text(mySelfAttribute);
+                    $("#my-orientation-tag").text("偏好 " + myOrientation);
+                    $("#my-bio-text").text(myBio);
+                    if(!myAvatar) $("#avatar-text").text(myName.charAt(0).toUpperCase());
+                    if(myGender === '女') $("body").addClass("theme-female"); else $("body").removeClass("theme-female");
+                    bootstrap.Modal.getInstance(document.getElementById('editProfileModal')).hide();
+                    showNotification("资料已成功更新 ✨");
+                }
+            }
+        });
+    }
+
+    $("#bg-upload-input").change(function() {
+        if (this.files.length) {
+            const fd = new FormData(); fd.append("bg_image", this.files[0]); showNotification("正在处理并上传背景...");
+            $.ajax({
+                url: "/api/upload_bg", method: "POST", data: fd, processData: false, contentType: false,
+                success: function(res) { if(res.ok) { $("#msg-box").css("background-image", `url('/static/uploads/${res.bg_image}')`).addClass('has-bg'); showNotification("聊天背景更新成功！"); } else { showNotification(res.error || "上传失败"); } }
+            });
+        }
+    });
+
+    function openUserProfile(uid) {
+        $.get(`/api/user/${uid}`, function(data) {
+            currentProfileUserId = data.id;
+
+            let userLabelHtml = '';
+            if (data.user_label === "开发者") userLabelHtml = '<span class="badge ms-2" style="background: linear-gradient(135deg, #FF007A, #7928CA); font-size: 10px; vertical-align: middle; box-shadow: 0 2px 4px rgba(121,40,202,0.3);">DEV</span>';
+            else if (data.is_admin) userLabelHtml = '<span class="badge bg-danger ms-2" style="font-size: 10px; vertical-align: middle;">Admin</span>';
+            else if (data.user_label === "VIP会员") userLabelHtml = '<span class="badge bg-warning text-dark ms-2" style="font-size: 10px; vertical-align: middle;">VIP</span>';
+
+            $("#up-avatar").html(renderAvatar(data.avatar, data.nickname));
+            $("#up-nickname").html(data.nickname + userLabelHtml);
+            $("#up-id").text(data.username); $("#up-bio").text(data.bio);
+
+            let tagsHtml = `<span class="user-tag tag-info">${data.gender}</span><span class="user-tag tag-info">${data.self_attribute}</span><span class="user-tag tag-info">偏好 ${data.orientation}</span>`;
+
+            let roleClass = "tag-default";
+            if (data.user_label === "开发者") roleClass = "tag-dev";
+            else if (data.is_admin) roleClass = "tag-admin";
+            else if (data.user_label === "VIP会员") roleClass = "tag-vip";
+
+            if (data.user_label !== '普通用户') {
+                tagsHtml += `<span class="user-tag ${roleClass}">${data.user_label}</span>`;
+            }
+            $("#up-tags").html(tagsHtml);
+
+            if (data.is_me) { $("#up-btn-friend").hide(); $("#up-btn-chat").hide(); }
+            else {
+                if (data.is_friend) { $("#up-btn-friend").hide(); $("#up-btn-chat").show().text("发消息").removeClass('btn-secondary'); }
+                else { $("#up-btn-friend").show(); $("#up-btn-chat").show().text("聊天打招呼").addClass('btn-secondary'); }
+            }
+            let momentsHtml = "";
+            if (data.moments.length === 0) momentsHtml = '<div style="text-align: center; color: #94a3b8; padding: 20px;">TA还没有发布过动态</div>';
+            data.moments.forEach(m => {
+                let imgHtml = "";
+                if (m.image) {
+                    if (!myIsVip && !myIsAdmin) imgHtml = `<div style="padding:10px; background:#f8fafc; border-radius:8px; border:1px dashed #cbd5e1; font-size:12px; text-align:center; color:#64748b; margin-top:8px;"><i class="bi bi-lock-fill text-warning"></i> VIP解锁图片查看</div>`;
+                    else imgHtml = `<img src="/static/uploads/${m.image}" style="max-width:100%; border-radius:8px; margin-top:8px;">`;
+                }
+                let pinnedHtml = m.is_pinned ? `<div class="pinned-badge"><i class="bi bi-pin-angle-fill"></i> 置顶</div>` : '';
+                momentsHtml += `<div class="post-card" style="${m.is_pinned ? 'border: 1px solid rgba(239,68,68,0.3); background: #fffcfc;' : ''}">
+                    ${pinnedHtml}
+                    <div style="font-size: 12px; color: #94a3b8; margin-bottom: 8px;">${m.time}</div><div class="long-text-container text-collapsed" style="font-size: 14px;">${m.content}</div>${imgHtml}</div>`;
+            });
+            $("#up-moments-list").html(momentsHtml);
+            $("#user-profile-page").css("display", "flex");
+            checkTextCollapse();
+        });
+    }
+
+    function upAddFriend() { if(currentProfileUserId) $.post(`/api/add_friend/${currentProfileUserId}`, function(res) { if(res.ok) { showNotification("请求已发送"); $("#up-btn-friend").text("已发送"); } else { showNotification(res.error); } }); }
+    function upStartChat() { if(currentProfileUserId) { let name = $("#up-nickname").text().replace('Admin','').replace('VIP','').replace('DEV','').trim(); $("#user-profile-page").hide(); startChat(currentProfileUserId, name); } }
+
+    $(".nav-item").on("click", function(e) {
+        const targetNav = $(this);
+        if (targetNav.hasClass("active")) return;
+        const page = targetNav.data("page");
+        $(".nav-item").removeClass("active"); targetNav.addClass("active");
+
+        requestAnimationFrame(() => {
+            setTimeout(() => {
+                $(".page").removeClass("active"); $("#page-" + page).addClass("active");
+                if (page === "conversations") loadConversations();
+                if (page === "moments") loadMoments();
+                if (page === "diary") { loadDiaries(); loadDiaryExchanges(); }
+                if (page === "conversations" || page === "chat") $("#chat-nav-badge").hide();
+                if (page !== "diary" && matchTimer) cancelMatching(true);
+            }, 10);
+        });
+    });
+
+    // 日记内部 Tabs 切换
+    $(".diary-nav-pills .pill").on("click", function() {
+        $(".diary-nav-pills .pill").removeClass("active"); $(this).addClass("active");
+        const target = $(this).data("target");
+        $(".tab-pane").removeClass("active"); $("#" + target).addClass("active");
+
+        if (target === 'diary-mine') loadDiaries();
+        if (target === 'diary-exchange') loadDiaryExchanges();
+
+        // 如果切换到匹配引擎，锁死非VIP选项
+        if (target === 'diary-match' && !myIsVip && !myIsAdmin) {
+            $("#match-target-region, #match-target-attr, #match-target-gender").prop("disabled", true).val("none");
+            if ($("#match-vip-note").length === 0) $("#match-btn-submit").before('<div id="match-vip-note" style="background:#fffbeb; color:#d97706; padding:10px; border-radius:12px; font-size:12px; margin: 15px 0; text-align: left;"><i class="bi bi-shield-lock-fill"></i> 非 VIP 用户只能使用随缘匹配哦，去兑换 VIP 即可解锁定向匹配特权！</div>');
+        }
+    });
+
+    function exitChat() {
+        current_mode = null; current_with = null;
+        $("#msg-box").empty(); last_public_id = 0; first_public_id = null; last_private_id = 0; first_private_id = null;
+        $("#friend-prompt").hide(); $("#new-msg-badge").hide(); cancelReply();
+        $(".nav-item").removeClass("active"); $(".nav-item[data-page='conversations']").addClass("active");
+        $(".page").removeClass("active"); $("#page-conversations").addClass("active");
+        loadConversations();
+    }
+
+    function triggerAvatarUpload() { if (!myIsVip && !myIsAdmin) { showNotification("非VIP用户不可修改头像，请前往兑换VIP解锁"); return; } $("#avatar-upload-input").click(); }
+
+    $("#avatar-upload-input").change(function() {
+        if (this.files.length) {
+            const fd = new FormData(); fd.append("avatar", this.files[0]); showNotification("正在压缩并上传头像...");
+            $.ajax({ url: "/api/upload_avatar", method: "POST", data: fd, processData: false, contentType: false, success: function(res) { if(res.ok) { myAvatar = res.avatar; $("#profile-avatar").html(`<img src="/static/uploads/${myAvatar}" style="width:100%; height:100%; border-radius:inherit; object-fit:cover;" id="my-avatar-img">`); showNotification("头像更新成功！"); } else showNotification(res.error || "上传失败"); }});
+        }
+    });
+
+    function deleteMessage(id) { if(confirm("确认删除该消息？")) { $.ajax({ url: `/api/messages/${id}`, type: "DELETE", success: function(res) { if(res.ok) showNotification("指令下达"); } }); } }
+
+    function renderMsg(m) {
+        if (m.file_type === 'system') return `<div class="system-broadcast" data-id="${m.id}"><span><i class="bi bi-megaphone"></i> ${m.content}</span></div>`;
+        const isMe = m.sender_id === myId;
+        if (m.is_deleted) {
+            if (isMe) { m.content = "<span style='color:#ef4444; font-size:13px;'><i class='bi bi-exclamation-circle'></i> 该消息已被删除</span>"; m.file_type = null; m.reply_text = null; }
+            else return "";
+        }
+        const msgClass = isMe ? (m.is_deleted ? "message self is-deleted" : "message self") : "message";
+        const avatarUrl = m.avatar; const nameStr = m.user; let fileHtml = "";
+
+        let labelClass = "tag-default"; let labelText = m.user_label || "普通用户";
+        if (labelText === "开发者") { labelClass = "tag-dev"; }
+        else if (m.is_admin || labelText === "管理员") { labelClass = "tag-admin"; labelText = "管理员"; }
+        else if (m.is_vip || labelText === "VIP会员") { labelClass = "tag-vip"; labelText = "VIP会员"; }
+
+        let labelHtml = `<span class="user-tag ${labelClass}">${labelText}</span>`;
+
+        let genderIcon = ""; let genderClass = "tag-default";
+        if (m.gender === '男') { genderIcon = "♂"; genderClass = "tag-male"; } else if (m.gender === '女') { genderIcon = "♀"; genderClass = "tag-female"; }
+
+        let saText = m.self_attribute && m.self_attribute !== "未设置" ? m.self_attribute : "";
+        let oriText = m.orientation && m.orientation !== "未设置" ? "找" + m.orientation : "";
+        let symbolHtml = "";
+        if (m.gender || saText || oriText) {
+            symbolHtml = `<span class="user-tag ${genderClass}">${genderIcon} ${saText} | ${oriText}</span>`;
+        }
+
+        let deleteBtnHtml = ((isMe || myIsAdmin) && !m.is_deleted) ? `<i class="bi bi-trash-fill delete-msg-btn" onclick="deleteMessage(${m.id})"></i>` : '';
+
+        if (m.file_type === "image") {
+            if (!myIsVip && !myIsAdmin) fileHtml = `<div style="padding:10px; background:rgba(255,255,255,0.5); border-radius:8px; margin-top:8px; color:var(--text-muted); font-size:12px; text-align:center; border: 1px dashed var(--border);"><i class="bi bi-lock-fill text-warning"></i> 图片已被隐藏<br>兑换 VIP 即可查看</div>`;
+            else fileHtml = `<img src="/static/uploads/${m.file_path}" style="max-width: 100%; border-radius: 8px; margin-top: 8px;" onclick="window.open(this.src)">`;
+        }
+        if (m.file_type === "audio") fileHtml = `<audio controls src="/static/uploads/${m.file_path}" style="max-width: 200px; margin-top: 8px;"></audio>`;
+        if (m.file_type === "file") fileHtml = `<a href="/static/uploads/${m.file_path}" target="_blank" style="display: block; margin-top: 8px; color: inherit; text-decoration: underline;">📎 ${m.file_name}</a>`;
+        let replyHtml = m.reply_text ? `<div class="reply-box">${m.reply_text}</div>` : '';
+
+        // ✨ 拦截大厅加好友和查看主页
+        let avatarHtml = "";
+        if (current_mode === "public" && !isMe && !myIsAdmin) {
+            avatarHtml = `<div class="avatar" onclick="showNotification('大厅为匿名交流区，不可查看主页或加好友哦~')">${renderAvatar(avatarUrl, nameStr)}</div>`;
+        } else {
+            avatarHtml = `<div class="avatar clickable-avatar" onclick="openUserProfile(${m.sender_id})">${renderAvatar(avatarUrl, nameStr)}</div>`;
+        }
+
+        return `<div class="${msgClass}" data-id="${m.id}" data-sender="${nameStr}" data-raw="${encodeURIComponent(m.content || '')}">
+            ${deleteBtnHtml}
+            ${avatarHtml}
+            <div class="message-content">
+                <div class="message-name">${labelHtml}${symbolHtml}${nameStr}</div>
+                <div class="bubble">${replyHtml}${m.content || ""}${fileHtml}</div>
+            </div>
+        </div>`;
+    }
+
+    let isFetchingMsg = false;
+    function loadMessages(callback) {
+        if (isFetchingMsg) return; isFetchingMsg = true;
+        let url = current_mode === "public" ? `/api/public-messages?last_id=${last_public_id}` : `/api/private-messages?last_id=${last_private_id}&with=${current_with}`;
+        if (current_mode === "private" && !current_with) { isFetchingMsg = false; if(callback) callback(); return; }
+        $.ajax({
+            url: url, method: "GET",
+            success: function (data) {
+                if (Array.isArray(data) && data.length > 0) {
+                    let html = ""; let newMsgCount = 0;
+                    data.forEach(m => {
+                        if ($(`.message[data-id="${m.id}"]`).length > 0) return;
+                        if (current_mode === "public") { last_public_id = Math.max(last_public_id, m.id); if (!first_public_id) first_public_id = m.id; else first_public_id = Math.min(first_public_id, m.id); }
+                        else { last_private_id = Math.max(last_private_id, m.id); if (!first_private_id) first_private_id = m.id; else first_private_id = Math.min(first_private_id, m.id); }
+                        html += renderMsg(m); newMsgCount++;
+                    });
+                    if (html !== "") {
+                        let msgBox = $("#msg-box")[0]; let isScrolledUp = msgBox.scrollHeight - msgBox.scrollTop - msgBox.clientHeight > 50;
+                        $("#msg-box").append(html);
+                        if (!isScrolledUp) msgBox.scrollTop = msgBox.scrollHeight;
+                        else if (newMsgCount > 0) $("#new-msg-badge").show();
+                    }
+                    if (current_mode === "private" && current_with) {
+                        let isFriend = currentFriendsList.includes(current_with); let msgCount = $("#msg-box .message").length;
+                        if (!isFriend && msgCount >= 5 && !friendPromptShown) { friendPromptShown = true; $("#friend-prompt").show(); }
+                    }
+                }
+            },
+            complete: function() { isFetchingMsg = false; if(callback) callback(); }
+        });
+    }
+
+    function renderConvItem(c) {
+        let badgeHtml = c.unread > 0 ? `<div class="unread-badge" style="margin-left:10px;">${c.unread}</div>` : "";
+        let onlineDot = c.is_online ? `<div class="online-indicator"></div>` : "";
+        return `<div class="conv-item" onclick="startChat(${c.id}, '${c.username}')">
+            <div class="avatar">${renderAvatar(c.avatar, c.username)}${onlineDot}</div>
+            <div class="conv-info">
+                <div class="conv-header"><div class="conv-name">${c.username}</div><div class="conv-time">${c.last_msg_time}</div></div>
+                <div class="conv-preview">${c.last_msg_text}</div>
+            </div>
+            ${badgeHtml}
+        </div>`;
+    }
+
+    function loadConversations() {
+        $.get("/api/conversations", function(data) {
+            let html = `<div class="public-hero-card" onclick="startPublicChat()">
+                <div class="hero-title">✨ 淤青大厅 <span class="badge bg-white text-primary" style="font-size:10px; margin-left:8px;">HOT</span></div>
+                <div class="hero-preview">${data.public_preview || '点击进入聊天大厅，发现有趣的灵魂'}</div>
+                <div style="position:absolute; right:24px; top:24px; font-size:12px; opacity:0.8; font-weight: 600;">${data.public_time || ''}</div>
+            </div>`;
+            let totalUnread = 0;
+            if (data.temp.length > 0) { html += `<div class="conv-section-header"><i class="bi bi-hourglass-split"></i> 临时会话</div>`; data.temp.forEach(c => { totalUnread += c.unread; html += renderConvItem(c); }); }
+            html += `<div class="conv-section-header"><i class="bi bi-people-fill"></i> 我的好友</div>`;
+            if (data.friends.length > 0) { data.friends.forEach(c => { totalUnread += c.unread; html += renderConvItem(c); }); }
+            else { html += `<div style="text-align:center; padding:20px; color:#94a3b8; font-size:13px;">暂无好友消息，去匹配看看吧~</div>`; }
+            $("#conversation-list").html(html);
+            if (totalUnread > 0) $("#chat-nav-badge").show(); else $("#chat-nav-badge").hide();
+        });
+    }
+
+    function sendText() {
+        const content = $("#input-msg").val().trim(); if (!content) return;
+        const fd = new FormData(); fd.append("content", content);
+        if (current_mode === "private" && current_with) fd.append("receiver_id", current_with);
+        if (current_reply_text) fd.append("reply_text", current_reply_text);
+        $("#send-btn").prop("disabled", true);
+        $.ajax({ url: "/api/send", method: "POST", data: fd, processData: false, contentType: false, success: () => { $("#input-msg").val(""); cancelReply(); }, complete: () => { $("#send-btn").prop("disabled", false); } });
+    }
+
+    function sendFile(file) {
+        const fd = new FormData(); fd.append("file", file);
+        if (current_mode === "private" && current_with) fd.append("receiver_id", current_with);
+        if (current_reply_text) fd.append("reply_text", current_reply_text);
+        showNotification("正在发送...");
+        $.ajax({ url: "/api/send", method: "POST", data: fd, processData: false, contentType: false, success: () => { cancelReply(); }});
+    }
+
+    $("#record-btn").click(async function () {
+        if (!mediaRecorder) {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true }); mediaRecorder = new MediaRecorder(stream); audioChunks = [];
+                mediaRecorder.ondataavailable = e => audioChunks.push(e.data); mediaRecorder.start();
+                $(this).addClass("recording").html('<i class="bi bi-stop-fill"></i>'); showNotification("正在录音...");
+            } catch (err) { showNotification("无法调用麦克风，请检查权限"); }
+        } else {
+            mediaRecorder.stop();
+            mediaRecorder.onstop = () => { const audioFile = new File([new Blob(audioChunks, { type: "audio/webm" })], `voice_${Date.now()}.webm`, { type: "audio/webm" }); sendFile(audioFile); mediaRecorder = null; $("#record-btn").removeClass("recording").html('<i class="bi bi-mic"></i>'); };
+        }
+    });
+
+    $("#file-input").change(function () {
+        if (this.files.length) {
+            let file = this.files[0];
+            if (file.type.startsWith("image/") && !myIsVip && !myIsAdmin) { showNotification("非VIP用户不可发送图片哦，请前往兑换VIP解锁"); this.value = ""; return; }
+            sendFile(file);
+        }
+        this.value = "";
+    });
+
+    $("#send-btn").click(sendText); $("#input-msg").keypress(e => e.which === 13 && sendText());
+
+    function sendFriendRequest() { if (!current_with) return; $.post(`/api/add_friend/${current_with}`, function(res) { if(res.ok) { showNotification("请求已发送"); $("#friend-prompt").hide(); } else { showNotification(res.error); } }); }
+    function acceptFriend(reqId) { $.post(`/api/accept_friend/${reqId}`, function(res) { if(res.ok) showNotification("已加为好友"); else showNotification(res.error); }); }
+
+    function startPublicChat() {
+        current_mode = "public"; current_with = null; $("#chat-title").text("🏠 淤青大厅");
+        $("#msg-box").empty(); last_public_id = 0; first_public_id = null; $("#friend-prompt").hide(); $("#new-msg-badge").hide(); cancelReply(); $("#match-header-actions").hide();
+        $(".nav-item").removeClass("active"); $(".page").removeClass("active"); $("#page-chat").addClass("active");
+        loadMessages(function() { let msgBox = $("#msg-box")[0]; msgBox.scrollTop = msgBox.scrollHeight; });
+    }
+
+    function startChat(id, name) {
+        current_mode = "private"; current_with = id; $("#chat-title").text(`💬 ${name}`);
+        $("#msg-box").empty(); last_private_id = 0; first_private_id = null; friendPromptShown = false; $("#friend-prompt").hide(); $("#new-msg-badge").hide(); cancelReply();
+        if (!currentFriendsList.includes(id)) $("#match-header-actions").show(); else $("#match-header-actions").hide();
+        $(".nav-item").removeClass("active"); $(".page").removeClass("active"); $("#page-chat").addClass("active");
+        loadMessages(function() { let msgBox = $("#msg-box")[0]; msgBox.scrollTop = msgBox.scrollHeight; });
+    }
+
+    // ================== 原匹配引擎 ==================
+    function leaveMatch() {
+        if (!current_with) return;
+        if (confirm("确定要结束这段灵魂对话吗？")) {
+            $.ajax({ url: "/api/leave_match", type: "POST", contentType: "application/json", data: JSON.stringify({ peer_id: current_with }), success: function(res) { if(res.ok) { showNotification("已发送离开提示"); $("#match-header-actions").hide(); } } });
+        }
+    }
+    function startMatching() {
+        const data = { province: $("#match-province").val(), target_region: $("#match-target-region").val(), target_attr: $("#match-target-attr").val(), target_gender: $("#match-target-gender").val() };
+        matchType = 'chat'; $("#matching-title").text("灵魂雷达扫描中..."); $("#matching-overlay").css("display", "flex"); $("#match-btn-submit").prop("disabled", true);
+        $.ajax({
+            url: "/api/start_match", type: "POST", contentType: "application/json", data: JSON.stringify(data),
+            success: function(res) { if (res.status === "success") matchFound(res.peer_id, res.peer_name); else matchTimer = setInterval(checkMatchStatus, 2000); },
+            error: function() { cancelMatching(true); showNotification("服务器连接失败"); },
+            complete: function() { $("#match-btn-submit").prop("disabled", false); }
+        });
+    }
+    function checkMatchStatus() { $.get("/api/check_match_status", function(res) { if (res.status === "matched") matchFound(res.peer_id, res.peer_name); }); }
+    function matchFound(peerId, peerName) {
+        clearInterval(matchTimer); matchTimer = null; $("#matching-overlay").hide(); $.post("/api/stop_match"); showNotification("💖 匹配成功！"); startChat(peerId, peerName);
+        if (window.AndroidApp) { AndroidApp.showNativeNotification("淤青小助手", "✨ 匹配成功啦！"); }
+    }
+
+    // ================== 日记功能 ==================
+    $("#diary-image").change(function() {
+        if (this.files.length) { diaryImageData = this.files[0]; $("#diary-image-badge").show(); showNotification("已选择图片"); }
+        else { diaryImageData = null; $("#diary-image-badge").hide(); }
+    });
+
+    function createDiary() {
+        const content = $("#diary-content").val().trim();
+        if (!content && !diaryImageData) { showNotification("日记内容不能空着哦"); return; }
+        const fd = new FormData(); fd.append("content", content);
+        if (diaryImageData) fd.append("image", diaryImageData);
+        $("#diary-submit-btn").prop("disabled", true).text("记录中...");
+        $.ajax({
+            url: "/api/diaries", method: "POST", data: fd, processData: false, contentType: false,
+            success: function(res) { if(res.ok) { $("#diary-content").val(""); $("#diary-image").val(""); diaryImageData = null; $("#diary-image-badge").hide(); showNotification("已写入今天的故事！"); loadDiaries(); } else showNotification(res.error); },
+            complete: function() { $("#diary-submit-btn").prop("disabled", false).text("写在今天"); }
+        });
+    }
+
+    function loadDiaries() {
+        $.get("/api/diaries", function(data) {
+            let html = "";
+            if (data.length === 0) { html = '<div style="padding: 50px 20px; text-align: center; color: var(--text-muted);">暂无日记，写下第一篇吧！</div>'; }
+            else {
+                html += '<div class="diary-timeline-line"></div>';
+                data.forEach(d => {
+                    let imgHtml = d.image ? `<img src="/static/uploads/${d.image}" class="diary-img" onclick="window.open(this.src)">` : '';
+                    html += `
+                    <div class="diary-node" id="diary-${d.id}">
+                        <div class="diary-date">${d.date} ${d.time}</div>
+                        <div class="diary-content-card">
+                            <div class="diary-text long-text-container text-collapsed">${d.content}</div>
+                            ${imgHtml}
+                            <div style="margin-top: 12px; display: flex; justify-content: flex-end; gap: 10px;">
+                                <span style="font-size: 13px; color: var(--primary); cursor: pointer;" onclick="shareDiary(${d.id})"><i class="bi bi-send"></i> 投递到动态</span>
+                                <span style="font-size: 13px; color: #ef4444; cursor: pointer;" onclick="deleteDiary(${d.id})"><i class="bi bi-trash"></i></span>
+                            </div>
+                        </div>
+                    </div>`;
+                });
+            }
+            $("#my-diary-list").html(html);
+            checkTextCollapse();
+        });
+    }
+
+    function deleteDiary(id) { if(confirm("撕掉这页日记？")) { $.ajax({url: `/api/diaries/${id}`, type: 'DELETE', success: function(res) { if(res.ok) loadDiaries(); }}); } }
+    function shareDiary(id) { if(confirm("分享到动态让大家看到？")) { $.post(`/api/diary/${id}/share`, function(res) { if(res.ok) showNotification("已投递到动态！去动态空间看看吧"); else showNotification(res.error); }); } }
+
+    // ================== 日记交换 ==================
+    function startRandomDiaryMatch() {
+        matchType = 'diary'; $("#matching-title").text("时空交错中..."); $("#matching-desc").text("正在寻找愿意交换日记的TA");
+        $("#matching-overlay").css("display", "flex");
+        $.post("/api/diary_exchange/random", function(res) {
+            if (res.status === "success") diaryMatchFound(res.peer_name);
+            else matchTimer = setInterval(checkRandomDiaryStatus, 2000);
+        });
+    }
+    function checkRandomDiaryStatus() { $.get("/api/diary_exchange/check_random", function(res) { if (res.status === "matched") diaryMatchFound(res.peer_name); }); }
+    function diaryMatchFound(peerName) {
+        clearInterval(matchTimer); matchTimer = null; $("#matching-overlay").hide(); showNotification(`✨ 你与 ${peerName} 成功开启了交换空间！`); loadDiaryExchanges();
+        if (window.AndroidApp) { AndroidApp.showNativeNotification("淤青小助手", `✨ 你与 ${peerName} 成功开启了交换空间！`); }
+    }
+
+    function cancelMatching(silent = false) {
+        if(matchTimer) { clearInterval(matchTimer); matchTimer = null; }
+        $("#matching-overlay").hide();
+        if (matchType === 'chat') $.post("/api/stop_match");
+        else if (matchType === 'diary') $.post("/api/diary_exchange/stop_random");
+        if(!silent) showNotification("已取消匹配");
+    }
+
+    // 邀请好友
+    $('#inviteDiaryModal').on('show.bs.modal', function () {
+        let html = '';
+        if (currentFriendsData.length === 0) html = '<div class="text-center text-muted p-4">暂无好友</div>';
+        else {
+            currentFriendsData.forEach(f => {
+                html += `<div class="d-flex align-items-center justify-content-between mb-3 border-bottom pb-2">
+                    <div class="d-flex align-items-center"><div class="avatar" style="width:36px;height:36px;margin-right:10px;">${renderAvatar(f.avatar, f.username)}</div><span>${f.username}</span></div>
+                    <button class="add-btn" style="padding: 4px 12px; font-size: 12px;" onclick="inviteDiaryFriend(${f.id}, this)">邀请交换</button>
+                </div>`;
+            });
+        }
+        $("#diary-friend-list-body").html(html);
+    });
+
+    function inviteDiaryFriend(fid, btn) {
+        $(btn).prop('disabled', true).text('已发送');
+        $.post(`/api/diary_exchange/invite/${fid}`, function(res) {
+            if(res.ok) { showNotification("邀请已发出"); loadDiaryExchanges(); } else { showNotification(res.error); $(btn).text('邀请失败'); }
+        });
+    }
+
+    function handleDiaryInvite(exId, action) {
+        $.ajax({ url: '/api/diary_exchange/handle_invite', type: 'POST', contentType: 'application/json', data: JSON.stringify({exchange_id: exId, action: action}), success: function(res) { if(res.ok) { showNotification(action==='accept' ? "已同意交换！" : "已拒绝"); loadDiaryExchanges(); } } });
+    }
+
+    function loadDiaryExchanges() {
+        $.get("/api/diary_exchange/list", function(data) {
+            let pendingHtml = "";
+            if (data.pending.length === 0) pendingHtml = '<div style="padding:10px 16px; font-size:13px; color:var(--text-muted);">暂无新邀请</div>';
+            else {
+                data.pending.forEach(ex => {
+                    pendingHtml += `<div class="ex-list-item" style="background:#fffbeb; border:1px dashed var(--primary);">
+                        <div class="avatar">${renderAvatar(ex.peer_avatar, ex.peer_name)}</div>
+                        <div class="ex-info"><div style="font-weight:600; font-size:15px;">${ex.peer_name}</div><div style="font-size:12px; color:#d97706;">想和你交换日记</div></div>
+                        <div><button class="btn btn-sm btn-success me-1" onclick="handleDiaryInvite(${ex.exchange_id}, 'accept')"><i class="bi bi-check"></i></button><button class="btn btn-sm btn-outline-danger" onclick="handleDiaryInvite(${ex.exchange_id}, 'reject')"><i class="bi bi-x"></i></button></div>
+                    </div>`;
+                });
+            }
+            $("#diary-pending-list").html(pendingHtml);
+
+            let activeHtml = "";
+            if (data.active.length === 0) activeHtml = '<div style="padding: 20px; text-align: center; color: var(--text-muted);">还没有正在交换的日记，快去匹配或邀请吧</div>';
+            else {
+                data.active.forEach(ex => {
+                    activeHtml += `<div class="ex-list-item" onclick="openExchangeTimeline(${ex.exchange_id})">
+                        <div class="avatar">${renderAvatar(ex.peer_avatar, ex.peer_name)}</div>
+                        <div class="ex-info"><div style="font-weight:600; font-size:16px;">${ex.peer_name}</div><div style="font-size:12px; color:var(--text-muted);"><i class="bi bi-unlock"></i> 已解锁 ${ex.unlocked_count} 篇日记</div></div>
+                        <i class="bi bi-chevron-right text-muted"></i>
+                    </div>`;
+                });
+            }
+            $("#diary-active-list").html(activeHtml);
+        });
+    }
+
+    function openExchangeTimeline(exId) {
+        $.get(`/api/diary_exchange/timeline/${exId}`, function(data) {
+            $("#ix-peer-name").text(data.peer_name);
+            $("#cancel-exchange-btn").attr("onclick", `cancelExchange(${exId})`);
+
+            let html = `<div class="interleaved-line"></div>`;
+            if (data.timeline.length === 0) html += '<div style="text-align:center; padding: 40px; color:var(--text-muted); z-index:3; position:relative;">你们都还没有写过日记哦</div>';
+
+            data.timeline.forEach(d => {
+                let imgHtml = d.image ? `<img src="/static/uploads/${d.image}" style="max-width:100%; border-radius:8px; margin-top:8px; cursor:pointer;" onclick="window.open(this.src)">` : '';
+                let nodeClass = d.is_mine ? "mine" : "peer";
+                let senderName = d.is_mine ? "我" : data.peer_name;
+                html += `
+                <div class="ix-node ${nodeClass}">
+                    <div class="ix-bubble">
+                        <div class="ix-time">${senderName} · ${d.date}</div>
+                        <div class="long-text-container text-collapsed">${d.content}</div>
+                        ${imgHtml}
+                    </div>
+                </div>`;
+            });
+
+            if (data.has_more) { html += `<div style="text-align:center; padding:20px; font-size:12px; color:#f97316; clear:both; position:relative; z-index:3;"><i class="bi bi-lock-fill"></i> 明天将解锁更多TA的过去...</div>`; }
+
+            $("#ix-timeline-content").html(html);
+            $("#exchange-timeline-page").css("display", "flex");
+            checkTextCollapse();
+        });
+    }
+
+    function cancelExchange(exId) {
+        if(confirm("解除绑定后，你们将无法看到对方的日记。确定要切断羁绊吗？")) {
+            $.ajax({ url: `/api/diary_exchange/${exId}`, type: 'DELETE', success: function(res) { if(res.ok) { $("#exchange-timeline-page").hide(); loadDiaryExchanges(); showNotification("羁绊已断开"); } } });
+        }
+    }
+
+    // ================== 动态功能 ==================
+    let moments = [];
+    function loadMoments() { $.get("/api/moments", function(data) { if (Array.isArray(data)) { moments = data; renderMoments(); }}); }
+
+    $("#post-image").change(function() {
+        if (this.files.length) {
+            if (!myIsVip && !myIsAdmin) { showNotification("非VIP用户不可发布图片哦，请前往兑换VIP解锁"); this.value = ""; return; }
+            postImageData = this.files[0]; $("#image-badge").show(); showNotification("已选择图片");
+        } else { postImageData = null; $("#image-badge").hide(); }
+    });
+
+    function createPost() {
+        const content = $("#post-content").val().trim();
+        if (!content && !postImageData) { showNotification("内容或图片不能都为空"); return; }
+        const fd = new FormData(); fd.append("content", content); if (postImageData) fd.append("image", postImageData);
+        $("#post-submit-btn").prop("disabled", true).text("发布中...");
+        $.ajax({
+            url: "/api/moments", method: "POST", data: fd, processData: false, contentType: false,
+            success: function(res) { if(res.ok) { $("#post-content").val(""); $("#post-image").val(""); postImageData = null; $("#image-badge").hide(); showNotification("发布成功！"); loadMoments(); } else { showNotification(res.error || "发布失败"); } },
+            error: function() { showNotification("发布失败"); }, complete: function() { $("#post-submit-btn").prop("disabled", false).text("发布"); }
+        });
+    }
+
+    function togglePinPost(id) {
+        $.post(`/api/moments/${id}/pin`, function(res) {
+            if(res.ok) {
+                showNotification(res.is_pinned ? "动态已置顶" : "已取消置顶");
+                loadMoments();
+            }
+        });
+    }
+
+    function renderMoments() {
+        let html = "";
+        if (moments.length === 0) { html = '<div style="padding: 50px 20px; text-align: center; color: var(--text-muted);">暂无动态，发一条试试！</div>'; }
+        else {
+            moments.forEach(m => {
+                let imagesHtml = "";
+                if (m.image) {
+                    if (!myIsVip && !myIsAdmin) imagesHtml = `<div class="post-images"><div style="padding:20px; background:#f8fafc; border-radius:8px; color:#64748b; font-size:13px; text-align:center; border:1px dashed #cbd5e1;"><i class="bi bi-lock-fill text-warning" style="font-size:16px;"></i><br>该动态包含图片，兑换 VIP 即可查看</div></div>`;
+                    else imagesHtml = `<div class="post-images"><img src="/static/uploads/${m.image}" alt="动态图片" onclick="window.open(this.src)"></div>`;
+                }
+
+                let pinnedHtml = m.is_pinned ? `<div class="pinned-badge"><i class="bi bi-pin-angle-fill"></i> 置顶</div>` : '';
+                let deleteHtml = (m.is_owner || myIsAdmin) ? `<i class="bi bi-trash-fill delete-btn" onclick="deletePost(${m.id})"></i>` : "";
+
+                let labelClass = "tag-default"; let labelText = m.user_label || "普通用户";
+                if (labelText === "开发者") { labelClass = "tag-dev"; }
+                else if (m.is_admin || labelText === "管理员") { labelClass = "tag-admin"; labelText = "管理员"; }
+                else if (m.is_vip || labelText === "VIP会员") { labelClass = "tag-vip"; labelText = "VIP会员"; }
+
+                let labelHtml = `<span class="user-tag ${labelClass}">${labelText}</span>`;
+
+                let heartClass = m.is_liked ? "bi-heart-fill" : "bi-heart"; let likeBtnClass = m.is_liked ? "action-btn liked" : "action-btn";
+                let starClass = m.is_favorited ? "bi-star-fill" : "bi-star"; let favBtnClass = m.is_favorited ? "action-btn favorited" : "action-btn";
+
+                let pinActionHtml = myIsAdmin ? `<div class="action-btn" onclick="togglePinPost(${m.id})"><i class="bi bi-pin-angle"></i><span>${m.is_pinned ? '取消置顶' : '置顶'}</span></div>` : '';
+
+                let commentsHtml = ""; if (m.comments && m.comments.length > 0) m.comments.forEach(c => commentsHtml += `<div class="comment-item"><span class="comment-user">${c.user}:</span>${c.content}</div>`);
+
+                html += `<div class="post-card" style="${m.is_pinned ? 'border: 1px solid rgba(239,68,68,0.3); background: #fffcfc;' : ''}">
+                    ${pinnedHtml}
+                    ${deleteHtml}
+                    <div class="post-header"><div class="avatar clickable-avatar" onclick="openUserProfile(${m.sender_id})">${renderAvatar(m.avatar, m.user)}</div><div class="post-author"><div class="post-author-name clickable-avatar" onclick="openUserProfile(${m.sender_id})">${labelHtml}${m.user}</div><div class="post-time">${m.time}</div></div></div>
+                    ${m.content ? `<div class="post-content"><div class="long-text-container text-collapsed">${m.content}</div></div>` : ''}
+                    ${imagesHtml}
+                    <div class="post-actions">
+                        ${pinActionHtml}
+                        <div class="${likeBtnClass}" id="like-btn-${m.id}" onclick="likePost(${m.id})"><i class="bi ${heartClass}"></i><span id="like-cnt-${m.id}">${m.likes}</span></div>
+                        <div class="action-btn" onclick="toggleCommentBox(${m.id})"><i class="bi bi-chat"></i><span>评论</span></div>
+                        <div class="${favBtnClass}" id="fav-btn-${m.id}" onclick="toggleFavorite(${m.id})"><i class="bi ${starClass}"></i><span>收藏</span></div>
+                    </div>
+                    <div class="comments-section" id="comments-section-${m.id}" style="display: ${m.comments.length > 0 ? 'block' : 'none'}">
+                        <div id="comments-list-${m.id}">${commentsHtml}</div>
+                        <div class="comment-input-wrap" id="comment-input-box-${m.id}" style="display: none;"><input type="text" id="comment-input-${m.id}" placeholder="写评论..."><button class="comment-send-btn" onclick="submitComment(${m.id})">发送</button></div>
+                    </div>
+                </div>`;
+            });
+        }
+        $("#moments-list").html(html);
+        checkTextCollapse();
+    }
+
+    function deletePost(id) { if(confirm("确定要删除这条动态吗？")) { $.ajax({ url: `/api/moments/${id}`, type: "DELETE", success: function(res) { if(res.ok) { showNotification("已删除"); loadMoments(); } }}); } }
+    function likePost(id) { $.post(`/api/moments/${id}/like`, function(data) { if (data.ok) { $(`#like-cnt-${id}`).text(data.likes); let btn = $(`#like-btn-${id}`), icon = btn.find('i'); if (data.action === "liked") { icon.removeClass('bi-heart').addClass('bi-heart-fill'); btn.addClass('liked'); } else { icon.removeClass('bi-heart-fill').addClass('bi-heart'); btn.removeClass('liked'); } } }); }
+    function toggleCommentBox(id) { $(`#comments-section-${id}`).show(); let box = $(`#comment-input-box-${id}`); box.toggle(); if(box.is(":visible")) $(`#comment-input-${id}`).focus(); }
+    function submitComment(id) { const content = $(`#comment-input-${id}`).val().trim(); if(!content) return; $.post(`/api/moments/${id}/comment`, {content: content}, function(res) { if(res.ok) { showNotification("评论成功"); loadMoments(); } }); }
+    function toggleFavorite(id) { $.post(`/api/moments/${id}/favorite`, function(data) { if (data.ok) { let btn = $(`#fav-btn-${id}`), icon = btn.find('i'); if (data.action === "favorited") { icon.removeClass('bi-star').addClass('bi-star-fill'); btn.addClass('favorited'); showNotification("已收藏"); } else { icon.removeClass('bi-star-fill').addClass('bi-star'); btn.removeClass('favorited'); showNotification("已取消收藏"); } } }); }
+
+    function openFavorites() {
+        $.get("/api/favorites", function(data) {
+            let html = "";
+            if (data.length === 0) html = '<div style="padding: 50px 20px; text-align: center; color: var(--text-muted);">暂无收藏</div>';
+            else {
+                data.forEach(m => {
+                    let imgHtml = "";
+                    if(m.image) {
+                        if(!myIsVip && !myIsAdmin) imgHtml = `<div style="padding:10px; background:#f8fafc; border-radius:8px; border:1px dashed #cbd5e1; font-size:12px; text-align:center; color:#64748b; margin-top:8px;"><i class="bi bi-lock-fill text-warning"></i> VIP解锁图片查看</div>`;
+                        else imgHtml = `<img src="/static/uploads/${m.image}" class="fav-img mt-2" style="max-width:100%; border-radius:8px; margin-top:8px;">`;
+                    }
+                    html += `<div class="fav-item" style="background:white; padding:16px; margin:12px 16px; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.05);" onclick="$('#favorites-page').hide(); $('.nav-item[data-page=\\'moments\\']').click();"><div class="fav-header" style="font-weight:600; margin-bottom:8px;">${m.user} 的动态 <span style="color:#94a3b8; font-weight:normal; font-size:12px; margin-left:10px;">${m.time}</span></div><div class="fav-text long-text-container text-collapsed" style="font-size:14px; margin-bottom: 6px;">${m.content || '[图片动态]'}</div>${imgHtml}</div>`;
+                });
+            }
+            $("#fav-list-container").html(html);
+            $("#favorites-page").css("display", "flex");
+            checkTextCollapse();
+        });
+    }
+
+    // 自动检测文本是否超长，如果超长则加上“展开全文”按钮
+    function checkTextCollapse() {
+        setTimeout(() => {
+            $('.long-text-container').each(function() {
+                if ($(this).next('.toggle-text-btn').length > 0) return;
+                if (this.scrollHeight > this.clientHeight) {
+                    $(this).after('<div class="toggle-text-btn">展开全文</div>');
+                }
+            });
+        }, 50);
+    }
+
+    $(document).on('click', '.toggle-text-btn', function() {
+        let target = $(this).prev('.long-text-container');
+        if (target.hasClass('text-collapsed')) {
+            target.removeClass('text-collapsed');
+            $(this).text('收起');
+        } else {
+            target.addClass('text-collapsed');
+            $(this).text('展开全文');
+        }
+    });
+
+</script>
+</body>
+</html>
